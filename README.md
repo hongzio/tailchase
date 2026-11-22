@@ -227,6 +227,7 @@ tailchase import aliases.tailchase
 ```
 
 The same operations are available through `:export` and `:import` in the TUI.
+File paths entered in the TUI or passed as quoted CLI arguments support the `~/` home-directory prefix.
 
 - **Export:** includes every alias and the TC addresses and public nodekeys available in Keys. Values derived from Keys are exported as unnamed entries.
 - **Encryption:** enter a password twice when exporting and once when importing. Password input is masked.

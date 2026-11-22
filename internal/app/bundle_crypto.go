@@ -113,6 +113,10 @@ func decryptBundle(data []byte, password string) (Bundle, error) {
 	return b, b.Validate()
 }
 func writeBundle(path string, b Bundle, password string) error {
+	path, err := expandHomePath(path)
+	if err != nil {
+		return err
+	}
 	data, err := encryptBundle(b, password)
 	if err != nil {
 		return err
@@ -136,6 +140,10 @@ func writeBundle(path string, b Bundle, password string) error {
 	return closeErr
 }
 func readBundle(path, password string) (Bundle, error) {
+	path, err := expandHomePath(path)
+	if err != nil {
+		return Bundle{}, err
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return Bundle{}, err
