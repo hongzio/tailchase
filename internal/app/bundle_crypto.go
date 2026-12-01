@@ -183,6 +183,9 @@ func (s Store) importAliases(path, password string, dryRun bool) (ImportSummary,
 	if err != nil {
 		return ImportSummary{}, err
 	}
+	return s.mergeImportedAliases(b, dryRun)
+}
+func (s Store) mergeImportedAliases(b Bundle, dryRun bool) (ImportSummary, error) {
 	if dryRun {
 		c, err := s.Load()
 		if err != nil {
@@ -191,7 +194,7 @@ func (s Store) importAliases(path, password string, dryRun bool) (ImportSummary,
 		return mergeBundle(&c, b)
 	}
 	var summary ImportSummary
-	err = s.Update(func(c *Config) error { var err error; summary, err = mergeBundle(c, b); return err })
+	err := s.Update(func(c *Config) error { var err error; summary, err = mergeBundle(c, b); return err })
 	return summary, err
 }
 func (s ImportSummary) String() string {

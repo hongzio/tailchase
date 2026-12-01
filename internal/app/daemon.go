@@ -67,16 +67,10 @@ func (s Store) command(c Config, v Service) ([]string, error) {
 	}
 	args = append(args, "--json")
 	if !v.AllowAnyone {
-		pub := append([]string(nil), v.PublicKeys...)
-		for _, a := range v.Allow {
-			p := peerPublic(c, a)
-			if p == "" {
-				return nil, fmt.Errorf("missing allow identity for %s", a)
-			}
-			pub = append(pub, p)
+		pub, err := serviceAllowedKeys(c, v)
+		if err != nil {
+			return nil, err
 		}
-		slices.Sort(pub)
-		pub = slices.Compact(pub)
 		allow := strings.Join(pub, ",")
 		if allow == "" {
 			allow = "none"
@@ -87,6 +81,19 @@ func (s Store) command(c Config, v Service) ([]string, error) {
 		args = append(args, "--ssh-authorized-keys="+v.SSHAuthorizedKeys)
 	}
 	return append(args, v.Ports...), nil
+}
+
+func serviceAllowedKeys(c Config, v Service) ([]string, error) {
+	pub := append([]string(nil), v.PublicKeys...)
+	for _, alias := range v.Allow {
+		key := peerPublic(c, alias)
+		if key == "" {
+			return nil, fmt.Errorf("missing allow identity for %s", alias)
+		}
+		pub = append(pub, key)
+	}
+	slices.Sort(pub)
+	return slices.Compact(pub), nil
 }
 func signature(c Config, v Service, args []string) string {
 	key := strings.TrimPrefix(args[1], "--key=")

@@ -57,6 +57,8 @@ mise run build
 
 Go is required only for source builds and release creation.
 
+For the Android app, see [development on a physical device](android/README.md).
+
 ## Three tabs
 
 | Tab | What it manages |

@@ -1,0 +1,67 @@
+plugins {
+    id("com.android.application") version "9.5.3"
+}
+
+android {
+    namespace = "io.github.hongzio.tailchase"
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = "com.hongzio.tailchase"
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 1
+        versionName = "0.1.0"
+    }
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("debug")) { variant ->
+        // Keep existing development installs and their app data upgradeable.
+        variant.applicationId.set("io.github.hongzio.tailchase.debug")
+    }
+}
+
+val goModule = rootProject.layout.projectDirectory.dir("../mobile")
+val desktopModule = rootProject.layout.projectDirectory.dir("..")
+val goTools = layout.buildDirectory.dir("gomobile/bin")
+val tailcatAar = layout.buildDirectory.file("gomobile/tailcat.aar")
+val sdkDirectory = androidComponents.sdkComponents.sdkDirectory
+val executableSuffix = if (System.getProperty("os.name").startsWith("Windows")) ".exe" else ""
+
+val installGoMobile = tasks.register<Exec>("installGoMobile") {
+    workingDir(goModule)
+    inputs.files(goModule.file("go.mod"), goModule.file("go.sum"), desktopModule.file("go.mod"), desktopModule.file("go.sum"))
+    outputs.files(goTools.map { listOf(it.file("gomobile$executableSuffix"), it.file("gobind$executableSuffix")) })
+    val tools = goTools.get().asFile
+    environment("GOBIN", tools.absolutePath)
+    commandLine("go", "install", "golang.org/x/mobile/cmd/gomobile", "golang.org/x/mobile/cmd/gobind")
+}
+
+val bindTailcat = tasks.register<Exec>("bindTailcat") {
+    workingDir(goModule)
+    inputs.files(installGoMobile, fileTree(goModule) {
+        include("*.go", "go.mod", "go.sum")
+        exclude("*_test.go")
+    }, fileTree(desktopModule.dir("internal/app")) {
+        include("*.go")
+        exclude("*_test.go")
+    })
+    outputs.file(tailcatAar)
+    val tools = goTools.get().asFile
+    environment("PATH", tools.absolutePath + File.pathSeparator + System.getenv("PATH"))
+    doFirst {
+        val sdk = sdkDirectory.get().asFile
+        environment("ANDROID_HOME", sdk.absolutePath)
+        environment("ANDROID_NDK_HOME", sdk.resolve("ndk/28.2.13676358").absolutePath)
+    }
+    commandLine(
+        tools.resolve("gomobile$executableSuffix").absolutePath,
+        "bind", "-target=android/arm64,android/amd64", "-androidapi=26",
+        "-ldflags=-s -w", "-o", tailcatAar.get().asFile.absolutePath, ".",
+    )
+}
+
+dependencies {
+    implementation(files(tailcatAar).builtBy(bindTailcat))
+}

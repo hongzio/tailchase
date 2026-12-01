@@ -1,0 +1,41 @@
+[tools]
+android-sdk = "23.0"
+go = "1.27.4"
+gradle = "9.6.1"
+java = "temurin-21"
+
+[env]
+GOPATH = "{{config_root}}/.mise/go"
+GOBIN = "{{config_root}}/.mise/go/bin"
+_.path = "{{config_root}}/.mise/go/bin"
+
+[tasks.sdk]
+description = "Install the Android SDK, NDK, and ADB"
+run = [
+  "android sdk install platform-tools",
+  "android sdk install 'platforms;android-36'",
+  "android sdk install 'build-tools;36.0.0'",
+  "android sdk install 'ndk;28.2.13676358'",
+]
+
+[tasks.build]
+description = "Build the debug APK"
+run = "gradle :app:assembleDebug"
+
+[tasks.devices]
+description = "List devices detected by ADB"
+run = "adb devices -l"
+
+[tasks.dev]
+description = "Build, install, and launch on an ADB device"
+depends = ["build"]
+run = '''
+set -e
+if [ -n "${ANDROID_SERIAL:-}" ]; then
+  set -- -s "$ANDROID_SERIAL"
+else
+  set -- -d
+fi
+adb "$@" install -r app/build/outputs/apk/debug/app-debug.apk
+adb "$@" shell am start -W -n io.github.hongzio.tailchase.debug/io.github.hongzio.tailchase.MainActivity
+'''
