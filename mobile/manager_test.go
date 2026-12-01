@@ -1,6 +1,7 @@
 package mobile
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
@@ -171,7 +172,7 @@ func localRelay(t *testing.T) *tailcfg.DERPRegion {
 	}
 }
 
-func TestSSHRequiresAndPersistsHostTrust(t *testing.T) {
+func TestSSHAuthenticatesWithSavedKeyAndPersistsHostTrust(t *testing.T) {
 	_, private, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -180,7 +181,31 @@ func TestSSHRequiresAndPersistsHostTrust(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	host := &ssh.ServerConfig{NoClientAuth: true}
+	manager, err := OpenManager(t.TempDir(), "", "", 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.GenerateKey("laptop", "ssh"); err != nil {
+		t.Fatal(err)
+	}
+	config, err := manager.store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	public, _, _, _, err := ssh.ParseAuthorizedKey([]byte(config.Keys["laptop"].Public))
+	if err != nil {
+		t.Fatal(err)
+	}
+	clientPrivate, err := config.SSHPrivateKey("laptop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	host := &ssh.ServerConfig{PublicKeyCallback: func(_ ssh.ConnMetadata, offered ssh.PublicKey) (*ssh.Permissions, error) {
+		if !bytes.Equal(offered.Marshal(), public.Marshal()) {
+			return nil, fmt.Errorf("unauthorized key")
+		}
+		return nil, nil
+	}}
 	host.AddHostKey(signer)
 	server := &tailcat.Server{Region: localRelay(t), Logf: logger.Discard}
 	server.OnTCP = func(port uint16) func(net.Conn) {
@@ -217,21 +242,23 @@ func TestSSHRequiresAndPersistsHostTrust(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer server.Close()
-	manager, err := OpenManager(t.TempDir(), "", "", 0, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
 	args, _ := json.Marshal([]string{"alias", "add", "host", "--type=tc", "--value=" + string(server.TailcatAddr())})
 	if _, err := manager.Execute(string(args)); err != nil {
 		t.Fatal(err)
 	}
 	listener := testSSHObserver{output: make(chan string, 8)}
 	fingerprint := ssh.FingerprintSHA256(signer.PublicKey())
-	if _, err := manager.OpenSSH("host", "test", "", "", "", "", nil, listener); err == nil || err.Error() != "SSH_HOST_KEY:"+fingerprint {
+	if _, err := manager.OpenSSHWithSavedKey("host", "test", "", "laptop", "", "", listener); err == nil || err.Error() != "SSH_HOST_KEY:"+fingerprint {
 		t.Fatalf("untrusted SSH key: %v", err)
 	}
 	for _, expected := range []string{fingerprint, ""} {
-		session, err := manager.OpenSSH("host", "test", "", "", "", expected, nil, listener)
+		var session *SSHConnection
+		var err error
+		if expected != "" {
+			session, err = manager.OpenSSHWithSavedKey("host", "test", "", "laptop", "", expected, listener)
+		} else {
+			session, err = manager.OpenSSH("host", "test", "", "", "", "", clientPrivate, listener)
+		}
 		if err != nil {
 			t.Fatal(err)
 		}

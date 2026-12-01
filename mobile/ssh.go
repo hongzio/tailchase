@@ -197,6 +197,19 @@ func (m *Manager) OpenSSH(alias, user, clientKey, password, passphrase, fingerpr
 	return result, nil
 }
 
+// OpenSSHWithSavedKey uses a managed OpenSSH client key to open a session.
+func (m *Manager) OpenSSHWithSavedKey(alias, user, clientKey, sshKey, password, fingerprint string, output SSHObserver) (*SSHConnection, error) {
+	config, err := m.store.Load()
+	if err != nil {
+		return nil, err
+	}
+	private, err := config.SSHPrivateKey(sshKey)
+	if err != nil {
+		return nil, err
+	}
+	return m.OpenSSH(alias, user, clientKey, password, "", fingerprint, private, output)
+}
+
 type sshOutput struct{ output SSHObserver }
 
 func (s sshOutput) Write(data []byte) (int, error) {

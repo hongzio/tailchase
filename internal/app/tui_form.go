@@ -76,23 +76,39 @@ func (f *uiForm) focusField() tea.Cmd {
 }
 func (m tuiModel) operationForm(id string) (*uiForm, error) {
 	f := &uiForm{operation: id}
-	clients, servers := []string{}, []string{}
+	clients, servers, sshKeys := []string{}, []string{}, []string{}
 	for _, n := range names(m.config.Keys) {
-		if m.config.Keys[n].Role == "client" {
-
-			if len(m.config.Keys[n].Private) > 0 {
-				clients = append(clients, n)
-			}
-		} else if len(m.config.Keys[n].Private) > 0 {
-			servers = append(servers, n)
+		k := m.config.Keys[n]
+		if len(k.Private) == 0 {
+			continue
 		}
+		switch k.Role {
+		case "client":
+			clients = append(clients, n)
+		case "server":
+			servers = append(servers, n)
+		case sshKeyRole:
+			sshKeys = append(sshKeys, n)
+		}
+	}
+	sshRefs := []string{}
+	for _, n := range sshKeys {
+		sshRefs = append(sshRefs, "key:"+n)
+	}
+	for _, n := range aliasesOfType(m.config, aliasSSHKey) {
+		sshRefs = append(sshRefs, "alias:"+n)
 	}
 	aliases := names(m.config.Remotes)
 	services := names(m.config.Services)
 	serveIDs, allowAliases := []string{}, aliasesOfType(m.config, aliasNodekey)
+	sshServeIDs := []string{}
 	for _, n := range services {
-		if m.config.Services[n].Kind == "serve" {
+		v := m.config.Services[n]
+		if v.Kind == "serve" {
 			serveIDs = append(serveIDs, n)
+			if containsString(v.Ports, "ssh") {
+				sshServeIDs = append(sshServeIDs, n)
+			}
 		}
 	}
 
@@ -120,11 +136,15 @@ func (m tuiModel) operationForm(id string) (*uiForm, error) {
 		} else {
 			f.fields = append(f.fields, field("name", "Name", "", true))
 		}
-		f.fields = append(f.fields, selectField("type", "Type", aliasType(r), []string{aliasTC, aliasNodekey}, false, true), field("value", "Value", aliasValue(m.config, r), true))
+		f.fields = append(f.fields, selectField("type", "Type", aliasType(r), []string{aliasTC, aliasNodekey, aliasSSHKey}, false, true), field("value", "Value", aliasValue(m.config, r), true))
 
 	case "key.generate", "key.add", "key.create":
 		f.title = "Generate identity"
-		f.fields = []uiField{field("name", "Key name", "", true), selectField("role", "Role", "client", []string{"client", "server"}, false, true)}
+		roles := []string{"client", "server"}
+		if id != "key.add" {
+			roles = append(roles, sshKeyRole)
+		}
+		f.fields = []uiField{field("name", "Key name", "", true), selectField("role", "Role", "client", roles, false, true)}
 		if id == "key.add" {
 			f.title = "Import existing key"
 			f.fields = append(f.fields, field("file", "Private JSON file path", "", true))
@@ -134,9 +154,33 @@ func (m tuiModel) operationForm(id string) (*uiForm, error) {
 			f.title = "Add local private key"
 			f.fields = append(f.fields, selectField("type", "Method", "generate", []string{"generate", "file"}, false, true), field("file", "Private JSON file path", "", true))
 		}
+	case "key.save-alias":
+		if !containsString(sshKeys, key) {
+			key = ""
+		}
+		f.title = "Save SSH public key as alias"
+		f.fields = []uiField{
+			selectField("key", "SSH key", key, sshKeys, false, true),
+			field("name", "Alias name (defaults to key name)", "", false),
+		}
 	case "service.add":
 		f.title = "Add service"
 		f.fields = []uiField{field("name", "Service name", "", true), selectField("kind", "Kind", "forward", []string{"forward", "serve"}, false, true), selectField("remote", "TC address alias", "", aliasesOfType(m.config, aliasTC), false, true), selectField("client-key", "Local client identity (optional)", "", choiceValues(clients, true), false, false), selectField("server-key", "Server identity", "", servers, false, true), field("ports", "Ports / mappings (comma-separated)", "", true), field("bind", "Forward bind address", "127.0.0.1", false), selectField("allow", "Allowed client aliases", "", allowAliases, true, false), selectField("allow-anyone", "Allow anyone", "false", []string{"false", "true"}, false, false), field("ssh-authorized-keys", "SSH authorized key sources", "", false)}
+		f.fields = append(f.fields, selectField("ssh-key-refs", "Saved SSH keys and public aliases", "", sshRefs, true, false))
+	case "service.ssh-keys":
+		if !containsString(sshServeIDs, service) {
+			service = ""
+			if len(sshServeIDs) > 0 {
+				service = sshServeIDs[0]
+			}
+		}
+		v := m.config.Services[service]
+		f.title = "Edit SSH authorized keys"
+		f.fields = []uiField{
+			selectField("service", "SSH service", service, sshServeIDs, false, true),
+			selectField("ssh-key-refs", "Saved SSH keys and public aliases", strings.Join(v.SSHKeyRefs, ","), sshRefs, true, false),
+			field("ssh-authorized-keys", "SSH authorized key sources", v.SSHAuthorizedKeys, false),
+		}
 	case "remote.show", "ssh":
 		f.title = "Show alias (reveals address)"
 		choices := aliases
@@ -149,7 +193,7 @@ func (m tuiModel) operationForm(id string) (*uiForm, error) {
 		f.fields = []uiField{selectField("remote", "Alias", remote, choices, false, true)}
 		if id == "ssh" {
 			f.title = "Open SSH session"
-			f.fields = append(f.fields, field("user", "SSH username", "", false), selectField("client-key", "Local client identity (optional)", "", choiceValues(clients, true), false, false))
+			f.fields = append(f.fields, field("user", "SSH username", "", false), selectField("client-key", "Local client identity (optional)", "", choiceValues(clients, true), false, false), selectField("ssh-key", "Saved SSH key (optional)", "", choiceValues(sshKeys, true), false, false))
 		}
 
 	case "key.show", "key.private":
@@ -251,6 +295,9 @@ func (f *uiForm) arguments() ([]string, error) {
 		add("role")
 		switch value("type") {
 		case "file":
+			if value("role") == sshKeyRole {
+				return nil, fmt.Errorf("Use Generate to create an SSH key or add a public SSH key in Alias")
+			}
 			add("file")
 		case "generate":
 		default:
@@ -263,6 +310,9 @@ func (f *uiForm) arguments() ([]string, error) {
 		if sub == "add" {
 			add("file")
 		}
+	case "key.save-alias":
+		args = []string{"key", "save-alias", value("key")}
+		add("name")
 	case "service.add":
 		args = []string{"service", "add", value("name")}
 		add("kind")
@@ -274,11 +324,19 @@ func (f *uiForm) arguments() ([]string, error) {
 		} else {
 			add("server-key")
 			add("ssh-authorized-keys")
+			if containsString(split(value("ports")), "ssh") {
+				add("ssh-key-refs")
+			}
 			if value("allow-anyone") == "true" {
 				args = append(args, "--allow-anyone")
 			} else {
 				add("allow")
 			}
+		}
+	case "service.ssh-keys":
+		args = []string{"service", "ssh-keys", value("service"),
+			"--ssh-key-refs=" + value("ssh-key-refs"),
+			"--ssh-authorized-keys=" + value("ssh-authorized-keys"),
 		}
 	case "remote.show":
 		args = []string{"remote", "show", value("remote")}
@@ -340,6 +398,7 @@ func (f *uiForm) arguments() ([]string, error) {
 		args = []string{"ssh", remote}
 		add("user")
 		add("client-key")
+		add("ssh-key")
 	default:
 		return nil, fmt.Errorf("unknown UI form %s", f.operation)
 	}
@@ -553,6 +612,17 @@ func (m tuiModel) updateChoice(msg tea.Msg) (tea.Model, tea.Cmd) {
 						}
 					}
 				}
+				if f.operation == "service.ssh-keys" && v.name == "service" {
+					service := m.config.Services[v.input.Value()]
+					for i := range f.fields {
+						switch f.fields[i].name {
+						case "ssh-key-refs":
+							f.fields[i].input.SetValue(strings.Join(service.SSHKeyRefs, ","))
+						case "ssh-authorized-keys":
+							f.fields[i].input.SetValue(service.SSHAuthorizedKeys)
+						}
+					}
+				}
 				f.choice = nil
 				return m, f.focusField()
 			}
@@ -577,6 +647,9 @@ func (f *uiForm) visibleIndices() []int {
 			}
 		}
 		if f.operation == "service.add" {
+			if field.name == "ssh-key-refs" && (f.value("kind") != "serve" || !containsString(split(f.value("ports")), "ssh")) {
+				continue
+			}
 			if f.value("kind") == "forward" && (field.name == "server-key" || field.name == "allow" || field.name == "allow-anyone" || field.name == "ssh-authorized-keys") {
 				continue
 			}

@@ -9,6 +9,7 @@ import (
 const (
 	aliasTC      = "tc"
 	aliasNodekey = "nodekey"
+	aliasSSHKey  = "ssh-public-key"
 )
 
 // Legacy fields are read only for pre-union configurations. New aliases store
@@ -59,8 +60,11 @@ func validateAlias(r Remote) error {
 		if !validPublic(r.Value) {
 			return fmt.Errorf("value must be nodekey: followed by 64 hexadecimal digits")
 		}
+	case aliasSSHKey:
+		_, err := normalizeSSHPublicKey(r.Value)
+		return err
 	default:
-		return fmt.Errorf("type must be tc or nodekey")
+		return fmt.Errorf("type must be tc, nodekey, or ssh-public-key")
 	}
 	return nil
 }
@@ -147,7 +151,7 @@ func aliasesOfType(c Config, kind string) []string {
 	out := []string{}
 	for _, n := range names(c.Remotes) {
 		r := c.Remotes[n]
-		if kind == aliasTC && aliasAddress(r) != "" || kind == aliasNodekey && aliasType(r) == aliasNodekey && peerPublic(c, n) != "" {
+		if kind == aliasTC && aliasAddress(r) != "" || kind == aliasNodekey && aliasType(r) == aliasNodekey && peerPublic(c, n) != "" || kind == aliasSSHKey && r.Type == aliasSSHKey {
 			out = append(out, n)
 		}
 	}
@@ -216,7 +220,7 @@ func (s Store) deleteAlias(name string) error {
 		used := []string{}
 		for _, id := range names(c.Services) {
 			v := c.Services[id]
-			if v.Remote == name || containsString(v.Allow, name) {
+			if v.Remote == name || containsString(v.Allow, name) || containsString(v.SSHKeyRefs, "alias:"+name) {
 				used = append(used, id)
 			}
 		}
@@ -259,6 +263,15 @@ func renameAlias(c *Config, oldName, newName string) error {
 				v.Allow[i] = newName
 				changed = true
 			}
+		}
+		if containsString(v.SSHKeyRefs, "alias:"+oldName) {
+			v.SSHKeyRefs = append([]string(nil), v.SSHKeyRefs...)
+			for i, ref := range v.SSHKeyRefs {
+				if ref == "alias:"+oldName {
+					v.SSHKeyRefs[i] = "alias:" + newName
+				}
+			}
+			changed = true
 		}
 		if changed {
 			c.Services[id] = v

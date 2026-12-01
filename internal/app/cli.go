@@ -17,23 +17,26 @@ const help = `tailchase — tailcat alias, identity and service manager
   tailchase key list
   tailchase key add NAME --role client|server --file KEY.private.json
   tailchase key generate NAME --role client|server
+  tailchase key generate NAME --role ssh
+  tailchase key save-alias NAME [--name ALIAS]
   tailchase key show NAME [--private]
   tailchase key delete NAME
-  tailchase alias add NAME --type tc|nodekey --value VALUE
-  tailchase alias set NAME [--name NEW_NAME] [--type tc|nodekey] [--value VALUE]
+  tailchase alias add NAME --type tc|nodekey|ssh-public-key --value VALUE
+  tailchase alias set NAME [--name NEW_NAME] [--type tc|nodekey|ssh-public-key] [--value VALUE]
   tailchase alias delete NAME
   tailchase alias list
   tailchase alias show NAME
   tailchase service add ID --kind forward --remote ALIAS --ports 8080:80 [--client-key KEY]
   tailchase service add ID --kind serve --server-key KEY --ports 80,443
+      [--allow ALIAS,...] [--allow-anyone] [--ssh-authorized-keys SOURCE]
+      [--ssh-key-refs key:NAME,alias:NAME]
   tailchase service show ID
-      [--bind 127.0.0.1] [--allow ALIAS,...] [--allow-anyone]
-      [--ssh-authorized-keys SOURCE]
+  tailchase service ssh-keys ID [--ssh-key-refs key:NAME,alias:NAME] [--ssh-authorized-keys SOURCE]
   tailchase allow SERVICE [ALIAS ...] [--anyone]
   tailchase enable|disable SERVICE
   tailchase export --output FILE
   tailchase import FILE [--dry-run]
-  tailchase ssh ALIAS [--user USER] [--client-key KEY]
+  tailchase ssh ALIAS [--user USER] [--client-key KEY] [--ssh-key KEY]
   tailchase daemon
   tailchase status
 
@@ -41,7 +44,7 @@ TAILCHASE_CONFIG_DIR overrides the platform config directory.
 Existing tailcat keys appear as tailcat:NAME, alongside managed keys.
 TAILCHASE_TAILCAT_KEYS_DIR overrides discovery; an empty value disables it.
 Services are initially disabled. Empty allow selections deny all clients.
-Aliases store a name, type (tc or nodekey), and value. Local keys belong to connections/services.
+Aliases store TC addresses, Tailcat nodekeys, and SSH public keys.
 The remote subcommand remains a compatibility synonym for alias.
 Exports contain all aliases and unnamed public values from Keys, encrypted with a password.
 Export asks for a password twice; import asks once. Private keys and services are not exported.
@@ -250,6 +253,12 @@ func runWithStore(s Store, args []string, in io.Reader, out io.Writer) error {
 					}
 					if next.Type == aliasNodekey {
 						next.Value = normalizePeerKey(next.Value)
+					} else if next.Type == aliasSSHKey {
+						key, err := normalizeSSHPublicKey(next.Value)
+						if err != nil {
+							return err
+						}
+						next.Value = key
 					}
 					if e := validateAlias(next); e != nil {
 						return e
@@ -258,12 +267,18 @@ func runWithStore(s Store, args []string, in io.Reader, out io.Writer) error {
 						if e := checkPeerChange(*c, name, next); e != nil {
 							return e
 						}
+						if e := checkSSHAliasChange(*c, name, next); e != nil {
+							return e
+						}
 					}
 					c.Remotes[name] = next
 					return renameAlias(c, name, newName)
 				}
 				if len(o.flags) == 0 {
-					return errors.New("alias requires --type tc|nodekey and --value")
+					return errors.New("alias requires --type and --value")
+				}
+				if r.Type == aliasSSHKey {
+					return errors.New("SSH public key aliases require --type and --value")
 				}
 				// Backward-compatible flags operate on the old representation,
 				// then save converts it into independent typed aliases.
@@ -308,6 +323,29 @@ func runWithStore(s Store, args []string, in io.Reader, out io.Writer) error {
 			})
 
 		case "service":
+			if sub == "ssh-keys" {
+				if err := o.check(1, "ssh-authorized-keys", "ssh-key-refs"); err != nil {
+					return err
+				}
+				if len(o.flags) == 0 {
+					return errors.New("provide SSH key references or authorized key sources")
+				}
+				return s.Update(func(c *Config) error {
+					name := o.pos[0]
+					v, ok := c.Services[name]
+					if !ok || v.Kind != "serve" || !containsString(v.Ports, "ssh") && !containsString(v.Ports, "files") {
+						return errors.New("serve service with ssh or files required")
+					}
+					if refs, ok := o.flags["ssh-key-refs"]; ok {
+						v.SSHKeyRefs = split(refs)
+					}
+					if sources, ok := o.flags["ssh-authorized-keys"]; ok {
+						v.SSHAuthorizedKeys = sources
+					}
+					c.Services[name] = v
+					return nil
+				})
+			}
 			if sub == "show" {
 				if err = o.check(1); err != nil {
 					return err
@@ -332,7 +370,7 @@ func runWithStore(s Store, args []string, in io.Reader, out io.Writer) error {
 			if sub != "add" {
 				return errors.New("unknown service command")
 			}
-			if err = o.check(1, "kind", "remote", "client-key", "server-key", "ports", "bind", "allow", "allow-anyone", "ssh-authorized-keys"); err != nil {
+			if err = o.check(1, "kind", "remote", "client-key", "server-key", "ports", "bind", "allow", "allow-anyone", "ssh-authorized-keys", "ssh-key-refs"); err != nil {
 				return err
 			}
 			return s.Update(func(c *Config) error {
@@ -340,7 +378,13 @@ func runWithStore(s Store, args []string, in io.Reader, out io.Writer) error {
 				if _, ok := c.Services[n]; ok {
 					return fmt.Errorf("service exists: %s", n)
 				}
-				c.Services[n] = Service{Kind: o.flags["kind"], Remote: o.flags["remote"], ClientKey: resolveIdentity(*c, o.flags["client-key"]), ServerKey: resolveIdentity(*c, o.flags["server-key"]), Ports: split(o.flags["ports"]), Bind: o.flags["bind"], Allow: split(o.flags["allow"]), AllowAnyone: o.flags["allow-anyone"] == "true", SSHAuthorizedKeys: o.flags["ssh-authorized-keys"]}
+				c.Services[n] = Service{
+					Kind: o.flags["kind"], Remote: o.flags["remote"],
+					ClientKey: resolveIdentity(*c, o.flags["client-key"]), ServerKey: resolveIdentity(*c, o.flags["server-key"]),
+					Ports: split(o.flags["ports"]), Bind: o.flags["bind"],
+					Allow: split(o.flags["allow"]), AllowAnyone: o.flags["allow-anyone"] == "true",
+					SSHAuthorizedKeys: o.flags["ssh-authorized-keys"], SSHKeyRefs: split(o.flags["ssh-key-refs"]),
+				}
 				return nil
 			})
 		}
@@ -422,10 +466,10 @@ func runWithStore(s Store, args []string, in io.Reader, out io.Writer) error {
 		}
 		return s.status(out)
 	case "ssh":
-		if err = o.check(1, "user", "client-key"); err != nil {
+		if err = o.check(1, "user", "client-key", "ssh-key"); err != nil {
 			return err
 		}
-		cmd, cleanup, e := s.prepareSSHWithIdentity(o.pos[0], o.flags["user"], o.flags["client-key"])
+		cmd, cleanup, e := s.prepareSSHWithKeys(o.pos[0], o.flags["user"], o.flags["client-key"], o.flags["ssh-key"])
 		if e != nil {
 			return e
 		}
@@ -441,15 +485,19 @@ func (s Store) materialize(k Identity) (string, func(), error) {
 	if len(k.Private) == 0 {
 		return "", func() {}, errors.New("private identity unavailable")
 	}
+	return s.materializeKey(".key-*.private.json", k.Private)
+}
+
+func (s Store) materializeKey(pattern string, data []byte) (string, func(), error) {
 	if err := os.MkdirAll(s.Dir, 0700); err != nil {
 		return "", func() {}, err
 	}
-	f, e := os.CreateTemp(s.Dir, ".key-*.private.json")
+	f, e := os.CreateTemp(s.Dir, pattern)
 	if e != nil {
 		return "", func() {}, e
 	}
 	cleanup := func() { os.Remove(f.Name()) }
-	_, e = f.Write(k.Private)
+	_, e = f.Write(data)
 	ce := f.Close()
 	if e == nil {
 		e = ce
@@ -460,6 +508,16 @@ func (s Store) materialize(k Identity) (string, func(), error) {
 	return f.Name(), cleanup, e
 }
 func (s Store) keyCommand(sub string, o options, out io.Writer) error {
+	if sub == "save-alias" {
+		if err := o.check(1, "name"); err != nil {
+			return err
+		}
+		name := o.flags["name"]
+		if name == "" {
+			name = o.pos[0]
+		}
+		return s.saveSSHKeyAlias(o.pos[0], name)
+	}
 	if sub == "delete" {
 		if e := o.check(1); e != nil {
 			return e
@@ -486,7 +544,7 @@ func (s Store) keyCommand(sub string, o options, out io.Writer) error {
 			services := []string{}
 			for _, id := range names(c.Services) {
 				v := c.Services[id]
-				if v.Kind == "serve" && serverIdentity(*c, v) == name || v.ClientKey == name {
+				if v.Kind == "serve" && serverIdentity(*c, v) == name || v.ClientKey == name || containsString(v.SSHKeyRefs, "key:"+name) {
 					services = append(services, id)
 				}
 			}
@@ -553,6 +611,9 @@ func (s Store) keyCommand(sub string, o options, out io.Writer) error {
 		return errors.New("public nodekeys belong in Alias: use alias add NAME --type nodekey --value nodekey:HEX")
 	}
 	role := o.flags["role"]
+	if role == sshKeyRole && sub == "generate" {
+		return s.GenerateSSHKey(o.pos[0])
+	}
 	if role != "server" && role != "client" {
 		return errors.New("--role must be server or client")
 	}
@@ -629,6 +690,10 @@ func (s Store) prepareSSH(alias, user string) (*exec.Cmd, func(), error) {
 	return s.prepareSSHWithIdentity(alias, user, "")
 }
 func (s Store) prepareSSHWithIdentity(alias, user, client string) (*exec.Cmd, func(), error) {
+	return s.prepareSSHWithKeys(alias, user, client, "")
+}
+
+func (s Store) prepareSSHWithKeys(alias, user, client, sshKey string) (*exec.Cmd, func(), error) {
 	noop := func() {}
 	c, e := s.Load()
 	if e != nil {
@@ -663,5 +728,28 @@ func (s Store) prepareSSHWithIdentity(alias, user, client string) (*exec.Cmd, fu
 	if user != "" {
 		target = user + "@" + target
 	}
-	return exec.Command("tailcat", "ssh", keyFlag, target), cleanup, nil
+	args := []string{"ssh", keyFlag}
+	if sshKey != "" {
+		private, err := c.SSHPrivateKey(sshKey)
+		if err != nil {
+			cleanup()
+			return nil, noop, err
+		}
+		if err := exec.Command("tailcat", "ssh", "-i", os.DevNull, "--help").Run(); err != nil {
+			cleanup()
+			return nil, noop, errors.New("managed SSH keys require tailcat 0.8.0 or later")
+		}
+		path, cleanSSH, err := s.materializeKey(".ssh-*.key", private)
+		if err != nil {
+			cleanup()
+			return nil, noop, err
+		}
+		args = append(args, "-i", path)
+		cleanTailcat := cleanup
+		cleanup = func() {
+			cleanSSH()
+			cleanTailcat()
+		}
+	}
+	return exec.Command("tailcat", append(args, target)...), cleanup, nil
 }

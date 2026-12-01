@@ -26,6 +26,8 @@ type ImportSummary struct{ Added, SkippedKeys, SkippedAliases, Renamed int }
 func bundleValueKey(kind, value string) string {
 	if kind == aliasNodekey {
 		value = normalizePeerKey(value)
+	} else if kind == aliasSSHKey {
+		value, _ = normalizeSSHPublicKey(value)
 	}
 	return kind + "\x00" + value
 }
@@ -87,6 +89,9 @@ func exportBundle(c Config) (Bundle, error) {
 	seen := map[string]bool{}
 	for _, name := range names(c.Keys) {
 		k := c.Keys[name]
+		if k.Role == sshKeyRole {
+			continue
+		}
 		for _, r := range []Remote{{Type: aliasTC, Value: savedKeyAddress(k).Address}, {Type: aliasNodekey, Value: k.Public}} {
 			if r.Value == "" {
 				continue
@@ -122,6 +127,8 @@ func mergeBundle(c *Config, b Bundle) (ImportSummary, error) {
 	for _, a := range b.Aliases {
 		if a.Type == aliasNodekey {
 			a.Value = normalizePeerKey(a.Value)
+		} else if a.Type == aliasSSHKey {
+			a.Value, _ = normalizeSSHPublicKey(a.Value)
 		}
 		valueKey := bundleValueKey(a.Type, a.Value)
 		if local[valueKey] {

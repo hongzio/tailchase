@@ -98,6 +98,9 @@ func (m *Manager) DeleteService(name string) error {
 }
 
 func (m *Manager) GenerateKey(name, role string) error {
+	if role == "ssh" {
+		return m.store.GenerateSSHKey(name)
+	}
 	private := tailcat.NewPrivateKey()
 	if role == "server" {
 		private.Public.RegionID = -1

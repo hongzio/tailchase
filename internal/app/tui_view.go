@@ -173,6 +173,9 @@ func (m tuiModel) detailLines() []string {
 				policy = fmt.Sprintf("%d aliases + %d manual keys", len(v.Allow), len(v.PublicKeys))
 			}
 			lines = append(lines, labelValue("Allow", policy), "", uiMuted.Render("a Allow clients · v Show tc address"))
+			if containsString(v.Ports, "ssh") {
+				lines = append(lines, labelValue("Saved SSH keys", fmt.Sprint(len(v.SSHKeyRefs))), ":service.ssh-keys  Edit authorized SSH keys")
+			}
 		} else {
 			bind := v.Bind
 			if bind == "" {
@@ -196,9 +199,12 @@ func (m tuiModel) detailLines() []string {
 	case 1:
 		r := m.config.Remotes[id]
 		lines := []string{uiAccent.Render("ALIAS DETAILS"), "", labelValue("Name", id), labelValue("Type", aliasType(r)), labelValue("Value", aliasValue(m.config, r)), "", "v  Show full value"}
-		if aliasType(r) == aliasTC {
+		switch aliasType(r) {
+		case aliasTC:
 			lines = append(lines, ":ssh  Connect using this TC address")
-		} else {
+		case aliasSSHKey:
+			lines = append(lines, "Use in a serve service's authorized SSH keys.")
+		default:
 			lines = append(lines, "Use in a serve service's allowed clients.")
 		}
 		return lines
@@ -210,6 +216,9 @@ func (m tuiModel) detailLines() []string {
 		}
 		lines := []string{uiAccent.Render("IDENTITY DETAILS"), "", labelValue("Name", id), labelValue("Type", identityKind(k))}
 		lines = append(lines, labelValue("Usage", k.Role))
+		if k.Role == sshKeyRole {
+			return append(lines, labelValue("Fingerprint", fingerprint(k)), "", "v Details · dd Delete", ":key.save-alias  Save public key as alias")
+		}
 		return append(lines, labelValue("Source", keySource(k)), labelValue("Fingerprint", fingerprint(k)), labelValue("Private key", private), "", "Private material stays hidden.", "", "Inspect identity:", "v Details / tc address · :private · dd Delete")
 	}
 }

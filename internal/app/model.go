@@ -50,6 +50,7 @@ type Service struct {
 	PublicKeys        []string `json:"public_keys,omitempty"`
 	AllowAnyone       bool     `json:"allow_anyone,omitempty"`
 	SSHAuthorizedKeys string   `json:"ssh_authorized_keys,omitempty"`
+	SSHKeyRefs        []string `json:"ssh_key_refs,omitempty"`
 }
 type Config struct {
 	Version  int                 `json:"version"`
@@ -124,6 +125,12 @@ func (c Config) Validate() error {
 		if !validIdentityName(n) {
 			return fmt.Errorf("invalid identity name %q", n)
 		}
+		if k.Role == sshKeyRole {
+			if err := validateSSHIdentity(c, n, k); err != nil {
+				return err
+			}
+			continue
+		}
 		if k.Source != "" && k.Source != "tailcat" {
 			return fmt.Errorf("invalid identity source for %s", n)
 		}
@@ -191,6 +198,14 @@ func (c Config) Validate() error {
 		if len(v.Ports) == 0 {
 			return fmt.Errorf("service %s: ports/services required", n)
 		}
+		if len(v.SSHKeyRefs) > 0 {
+			if v.Kind != "serve" || !slices.Contains(v.Ports, "ssh") && !slices.Contains(v.Ports, "files") {
+				return fmt.Errorf("service %s: selected SSH keys require ssh or files", n)
+			}
+			if _, err := sshAuthorizedSources(c, v); err != nil {
+				return fmt.Errorf("service %s: %w", n, err)
+			}
+		}
 		for _, p := range v.Ports {
 			if p == "" || strings.HasPrefix(p, "-") {
 				return fmt.Errorf("service %s: invalid port/service", n)
@@ -248,8 +263,8 @@ func (c Config) Validate() error {
 					if part == "exec" || part == "no-auth-ssh" {
 						return errors.New("exec/no-auth-ssh are not supported")
 					}
-					if part == "ssh" && v.SSHAuthorizedKeys == "" {
-						return errors.New("serve ssh requires --ssh-authorized-keys")
+					if part == "ssh" && v.SSHAuthorizedKeys == "" && len(v.SSHKeyRefs) == 0 {
+						return errors.New("serve ssh requires --ssh-authorized-keys or --ssh-key-refs")
 					}
 				}
 			}

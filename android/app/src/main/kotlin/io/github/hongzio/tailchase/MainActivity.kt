@@ -287,7 +287,7 @@ class MainActivity : Activity() {
                 setOnClickListener {
                     when (tab) {
                         Tab.ALIAS -> aliasActions(name, entry)
-                        Tab.KEYS -> keyActions(name)
+                        Tab.KEYS -> showKeyActions(name)
                         Tab.SERVICES -> serviceActions(name, entry)
                     }
                 }
@@ -304,7 +304,9 @@ class MainActivity : Activity() {
     private fun addEntry() {
         when (tab) {
             Tab.ALIAS -> aliasForm()
-            Tab.KEYS -> keyForm()
+            Tab.KEYS -> choose("Add key", listOf("Tailcat identity", "Generate SSH key")) {
+                if (it == 0) keyForm() else sshKeyForm()
+            }
             Tab.SERVICES -> choose("Add service", listOf("Forward", "Serve")) { serviceForm(it == 1) }
         }
     }
@@ -312,7 +314,7 @@ class MainActivity : Activity() {
     private fun aliasForm(old: String? = null, entry: JSONObject = JSONObject()) {
         val form = form()
         val name = form.input("Name", old.orEmpty())
-        val type = form.select("Type", listOf("tc", "nodekey"), entry.optString("type"))
+        val type = form.select("Type", listOf("tc", "nodekey", "ssh-public-key"), entry.optString("type"))
         val value = form.input("Value", entry.optString("value", entry.optString("address")))
         form.show(if (old == null) "Add alias" else "Edit alias", "Save") {
             val args = if (old == null) listOf("alias", "add", name.value())
@@ -329,7 +331,7 @@ class MainActivity : Activity() {
             "Delete" to { confirmDelete(name) { execute("alias", "delete", name) } },
         )
         if (entry.optString("type") == "tc") actions.add(1, "Open SSH" to {
-            SshConsole(this, name, keyNames("client")).open()
+            SshConsole(this, name, keyNames("client"), keyNames("ssh")).open()
         })
         chooseActions(name, actions)
     }
@@ -345,6 +347,34 @@ class MainActivity : Activity() {
             if (method.selectedItemPosition == 0) change { it.generateKey(id, kind) }
             else openDocument { uri -> change { it.importKey(id, kind, readDocument(uri, 1 shl 20)) } }
         }
+    }
+
+    private fun sshKeyForm() {
+        val form = form()
+        val name = form.input("Key name")
+        form.show("Generate Ed25519 SSH key", "Generate") {
+            change { it.generateKey(name.value(), "ssh") }
+        }
+    }
+
+    private fun showKeyActions(name: String) {
+        val key = objectAt("keys").optJSONObject(name)
+        if (key?.optString("role") != "ssh") {
+            keyActions(name)
+            return
+        }
+        val public = key.optString("public")
+        chooseActions(name, listOf(
+            "Public key" to { showInformation(name, public, public) },
+            "Save public key as alias" to {
+                val form = form()
+                val alias = form.input("Alias name", name)
+                form.show("Save SSH public key as alias", "Save") {
+                    execute("key", "save-alias", name, "--name=${alias.value()}")
+                }
+            },
+            "Delete" to { confirmDelete(name) { execute("key", "delete", name) } },
+        ))
     }
 
     private fun keyActions(name: String) = chooseActions(name, listOf<Pair<String, () -> Unit>>(
@@ -391,10 +421,8 @@ class MainActivity : Activity() {
         val client = if (serve) null else form.select("Client identity", listOf("Ephemeral") + keyNames("client"))
         val anyone = if (serve) form.check("Allow anyone with the TC address") else null
         val allowed = if (serve) aliasNames("nodekey").associateWith { form.check("Allow $it") } else emptyMap()
-        val auth = if (serve) form.input("SSH authorized keys or username@github") else null
-        if (auth != null) form.button("Read authorized keys from file") {
-            openDocument { uri -> submit(action = { readDocument(uri, 1 shl 20).decodeToString() }) { auth.setText(it) } }
-        }
+        val savedSSHKeys = if (serve) sshKeyChecks(form) else emptyMap()
+        val auth = if (serve) sshSourcesInput(form) else null
         form.show(if (serve) "Add serve service" else "Add forward service", "Save") {
             val args = mutableListOf("service", "add", name.value(), "--ports=${ports.value()}")
             if (serve) {
@@ -402,6 +430,7 @@ class MainActivity : Activity() {
                 args += listOf(
                     "--kind=serve", "--server-key=${destination.selectedItem}", "--allow-anyone=$isPublic",
                     "--allow=${if (isPublic) "" else allowed.filterValues { it.isChecked }.keys.joinToString(",")}",
+                    "--ssh-key-refs=${savedSSHKeys.filterValues { it.isChecked }.keys.joinToString(",")}",
                     "--ssh-authorized-keys=${auth?.value().orEmpty()}",
                 )
             } else {
@@ -431,11 +460,44 @@ class MainActivity : Activity() {
             1, "Copy running TC address" to { copy("Tailcat address", activeAddress, true) },
         )
         if (entry.optString("kind") == "serve") actions.add("Allowed clients" to { allowForm(name, entry) })
-        if (entry.optJSONArray("ports").strings().contains("files")) actions.add(
+        val ports = entry.optJSONArray("ports").strings()
+        if (entry.optString("kind") == "serve" && ports.any { it == "ssh" || it == "files" }) {
+            actions.add("SSH authorized keys" to { sshKeysForm(name, entry) })
+        }
+        if (ports.contains("files")) actions.add(
             "Add file to served folder" to { openDocument { uri -> shareFile(name, uri) } },
         )
         actions.add("Delete" to { confirmDelete("service $name") { change { it.deleteService(name) } } })
         chooseActions(name, actions)
+    }
+
+    private fun sshKeyChecks(form: Form, selected: List<String> = emptyList()): Map<String, CheckBox> = buildMap {
+        for (name in keyNames("ssh")) {
+            val ref = "key:$name"
+            put(ref, form.check("Authorize saved SSH key $name", ref in selected))
+        }
+        for (name in aliasNames("ssh-public-key")) {
+            val ref = "alias:$name"
+            put(ref, form.check("Authorize SSH public alias $name", ref in selected))
+        }
+    }
+
+    private fun sshSourcesInput(form: Form, value: String = ""): EditText {
+        val auth = form.input("SSH authorized keys or username@github", value)
+        form.button("Read authorized keys from file") {
+            openDocument { uri -> submit(action = { readDocument(uri, 1 shl 20).decodeToString() }) { auth.setText(it) } }
+        }
+        return auth
+    }
+
+    private fun sshKeysForm(name: String, entry: JSONObject) {
+        val form = form()
+        val checks = sshKeyChecks(form, entry.optJSONArray("ssh_key_refs").strings())
+        val auth = sshSourcesInput(form, entry.optString("ssh_authorized_keys"))
+        form.show("SSH authorized keys", "Save") {
+            val selected = checks.filterValues { it.isChecked }.keys.joinToString(",")
+            execute("service", "ssh-keys", name, "--ssh-key-refs=$selected", "--ssh-authorized-keys=${auth.value()}")
+        }
     }
 
     private fun allowForm(name: String, entry: JSONObject) {

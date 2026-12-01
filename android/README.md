@@ -9,8 +9,8 @@ It requires Android 8.0 (API 26) or later on an arm64 or x86-64 device.
 | Tab | Actions |
 | --- | --- |
 | **Services** | Add and delete forwarding and serve profiles, enable or disable them, change server access lists, inspect runtime state, and copy a running server's TC address. |
-| **Alias** | Search, add, edit, inspect, and delete TC addresses and public nodekeys. Open an interactive SSH session from a TC alias. |
-| **Keys** | Generate client and server keys, import Tailcat private-key JSON through the Android picker, view public details and saved server addresses, reveal private material, and delete managed keys. |
+| **Alias** | Manage TC addresses, public nodekeys, and OpenSSH public keys. Open an interactive SSH session from a TC alias. |
+| **Keys** | Generate Tailcat and Ed25519 SSH keys, import Tailcat private-key JSON, view public details, and save an SSH public key as an alias. |
 | **Menu** | Check daemon status, import or preview an encrypted alias bundle, export one, link a Tailcat key folder, and open help. |
 
 Tap **Enable** on a service and then **Start daemon**. Running services stay
@@ -28,15 +28,21 @@ Use **Add file to served folder** on a `files` service to populate its
 read-only SFTP directory.
 
 The SSH client offers an interactive text console, Tailcat client key
-selection, SSH passwords, and SSH private keys from the file picker. Verify
+selection, SSH passwords, and saved SSH keys or keys from the file picker. Verify
 the server's first fingerprint before trusting it. Android shell commands
 run with the app's permissions, and Android system utilities are available by
 their full path under `/system/bin`.
 
+Use **Keys → Generate SSH key** to create an Ed25519 key. Open the key and
+tap **Save public key as alias** to include it in an encrypted alias bundle.
+When creating a serve profile with `ssh` or `files`, select saved SSH keys
+or SSH public aliases to authorize them. Open the existing profile's
+**SSH authorized keys** action to edit its selection.
+
 Use **Link Tailcat key folder** to discover read-only Tailcat keys from a
 folder provided by the Android picker. Use individual import if the folder
 is unavailable to the picker. Encrypted alias bundles are interoperable
-with the desktop app and contain the address book and public nodekeys.
+with the desktop app and contain the address book, including SSH public aliases.
 An upgrade from the single-forward preview preserves its client key and
 saved forward profile.
 

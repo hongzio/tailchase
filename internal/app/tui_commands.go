@@ -16,8 +16,10 @@ type uiOperation struct{ id, label string }
 
 var uiOperations = []uiOperation{
 	{"remote.add", "Alias · Add name / type / value"}, {"remote.edit", "Alias · Edit name / type / value"}, {"remote.delete", "Alias · Delete alias"}, {"remote.list", "Alias · List aliases"}, {"remote.show", "Alias · Show type and value"},
-	{"key.create", "Key · Generate or import local private key"}, {"key.generate", "Key · Generate client/server identity"}, {"key.add", "Key · Import existing key file"}, {"key.list", "Key · List identities"}, {"key.show", "Key · Show details / saved server address"}, {"key.private", "Key · Reveal private identity"}, {"key.delete", "Key · Delete managed identity"},
+	{"key.create", "Key · Generate or import local private key"}, {"key.generate", "Key · Generate Tailcat or SSH identity"}, {"key.add", "Key · Import existing key file"}, {"key.list", "Key · List identities"}, {"key.show", "Key · Show details / saved server address"}, {"key.private", "Key · Reveal private identity"}, {"key.delete", "Key · Delete managed identity"},
+	{"key.save-alias", "Key · Save SSH key to Alias"},
 	{"service.add", "Service · Add forward/serve"}, {"service.show", "Service · Show details / server address"}, {"allow", "Service · Configure allowed clients / anyone"}, {"enable", "Service · Enable"}, {"disable", "Service · Disable"},
+	{"service.ssh-keys", "Service · Configure authorized SSH keys"},
 	{"export", "Bundle · Export all aliases (encrypted)"}, {"import", "Bundle · Decrypt and import aliases"}, {"ssh", "Alias · Open SSH session"},
 	{"daemon", "Daemon · Start in background"}, {"status", "Daemon · Show status"}, {"help", "Help · All commands"},
 }
@@ -239,7 +241,7 @@ func (m tuiModel) submitForm() (tea.Model, tea.Cmd) {
 		s := m.store
 		alias, user := args[1], f.value("user")
 		return m, func() tea.Msg {
-			cmd, cleanup, e := s.prepareSSHWithIdentity(alias, user, f.value("client-key"))
+			cmd, cleanup, e := s.prepareSSHWithKeys(alias, user, f.value("client-key"), f.value("ssh-key"))
 			return uiSSHReady{cmd, cleanup, e}
 		}
 	}

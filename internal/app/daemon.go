@@ -77,8 +77,12 @@ func (s Store) command(c Config, v Service) ([]string, error) {
 		}
 		args = append(args, "--allow="+allow)
 	}
-	if v.SSHAuthorizedKeys != "" {
-		args = append(args, "--ssh-authorized-keys="+v.SSHAuthorizedKeys)
+	sshSources, err := sshAuthorizedSources(c, v)
+	if err != nil {
+		return nil, err
+	}
+	if sshSources != "" {
+		args = append(args, "--ssh-authorized-keys="+sshSources)
 	}
 	return append(args, v.Ports...), nil
 }

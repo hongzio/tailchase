@@ -16,8 +16,8 @@ func (s Store) RunEmbedded(args []string) (string, error) {
 		return "", errors.New("command required")
 	}
 	allowed := map[string][]string{
-		"alias": {"add", "set", "show", "delete"}, "service": {"add"},
-		"key": {"show", "delete"}, "allow": nil, "enable": nil, "disable": nil,
+		"alias": {"add", "set", "show", "delete"}, "service": {"add", "ssh-keys"},
+		"key": {"show", "delete", "save-alias"}, "allow": nil, "enable": nil, "disable": nil,
 	}
 	subs, ok := allowed[args[0]]
 	if !ok || subs != nil && (len(args) < 2 || !slices.Contains(subs, args[1])) {
@@ -109,6 +109,10 @@ func (s Store) EmbeddedService(c Config, v Service) (EmbeddedService, error) {
 		return EmbeddedService{}, err
 	}
 	clients, err := serviceAllowedKeys(c, v)
+	if err != nil {
+		return EmbeddedService{}, err
+	}
+	v.SSHAuthorizedKeys, err = sshAuthorizedSources(c, v)
 	if err != nil {
 		return EmbeddedService{}, err
 	}

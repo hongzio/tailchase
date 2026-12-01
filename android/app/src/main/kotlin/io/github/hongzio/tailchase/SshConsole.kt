@@ -19,29 +19,46 @@ internal class SshConsole(
     private val activity: MainActivity,
     private val alias: String,
     private val clients: List<String>,
+    private val sshKeys: List<String>,
 ) {
     private data class Credentials(
-        val user: String, val client: String, val password: String, val passphrase: String, val key: Uri?,
+        val user: String,
+        val client: String,
+        val password: String,
+        val passphrase: String,
+        val key: Uri?,
+        val savedKey: String?,
     )
 
     fun open() {
         val form = activity.form()
         val username = form.input("SSH username")
         val key = form.select("Tailcat client key", listOf("Ephemeral") + clients)
+        val sshIdentity = form.select("SSH identity", listOf("None", "Private key file") + sshKeys.map { "Saved · $it" })
         val password = form.password("SSH password (optional)")
         val passphrase = form.password("SSH private key passphrase (optional)")
         var sshKey: Uri? = null
         form.button("Select SSH private key (optional)") {
-            activity.openDocument { sshKey = it }
+            activity.openDocument {
+                sshKey = it
+                sshIdentity.setSelection(1)
+            }
         }
         form.show("SSH · $alias", "Connect", secure = true) {
             val user = username.text.toString().trim()
             if (user.isEmpty()) {
                 activity.error("Enter the SSH username.")
-            } else {
-                val client = if (key.selectedItemPosition == 0) "" else key.selectedItem.toString()
-                connect(Credentials(user, client, password.text.toString(), passphrase.text.toString(), sshKey), "")
+                return@show
             }
+            val position = sshIdentity.selectedItemPosition
+            val file = if (position == 1) sshKey else null
+            if (position == 1 && file == null) {
+                activity.error("Select an SSH private key file.")
+                return@show
+            }
+            val client = if (key.selectedItemPosition == 0) "" else key.selectedItem.toString()
+            val saved = sshKeys.getOrNull(position - 2)
+            connect(Credentials(user, client, password.text.toString(), passphrase.text.toString(), file, saved), "")
         }
     }
 
@@ -152,6 +169,12 @@ internal class SshConsole(
             }
         }, discard = { result: Result<SSHConnection> -> result.getOrNull()?.close() }, action = { manager ->
             runCatching {
+                if (credentials.savedKey != null) {
+                    return@runCatching manager.openSSHWithSavedKey(
+                        alias, credentials.user, credentials.client, credentials.savedKey, credentials.password,
+                        fingerprint, listener,
+                    )
+                }
                 val key = credentials.key?.let { activity.readDocument(it, 1 shl 20) } ?: byteArrayOf()
                 manager.openSSH(
                     alias, credentials.user, credentials.client, credentials.password, credentials.passphrase,

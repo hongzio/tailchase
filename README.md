@@ -112,6 +112,7 @@ Open choice fields with `Enter`, navigate with `j/k`, and confirm with `Enter`.
 | Type | Value | Used for |
 | --- | --- | --- |
 | `tc` | A server connection address beginning with `tc` | SSH and forward destinations |
+| `ssh-public-key` | An OpenSSH public key | Authorized SSH keys for a serve profile |
 | `nodekey` | A public key: `nodekey:` followed by 64 hexadecimal digits | Allowed clients for serve services |
 
 Press `i` in the Alias tab to enter **Name / Type / Value**.
@@ -219,6 +220,19 @@ tailchase ssh home-server --user username --client-key my-client
 In the TUI, select a TC alias and run `:ssh`.
 Choose a username and local client key, then connect. Exiting SSH returns you to the TUI.
 The destination's SSH service and access permissions must already be configured.
+
+In **3 Keys**, press `i` and generate an identity with role `ssh`. This
+creates an Ed25519 key. Use `:key.save-alias` to save the public key in
+**2 Alias** and transfer it with the encrypted alias bundle.
+
+When creating a serve service with `ssh`, select saved SSH keys or public
+aliases in **Saved SSH keys and public aliases**. Select the service and use
+`:service.ssh-keys` to edit its authorized keys later. These SSH keys apply
+after any Tailcat client allowlist.
+
+When connecting from the TUI, choose the **Saved SSH key** in the SSH form.
+The CLI equivalent is `tailchase ssh ALIAS --ssh-key KEY`. Connecting with
+a saved SSH private key requires Tailcat v0.8.0 or later.
 
 ## Encrypted export and import
 
