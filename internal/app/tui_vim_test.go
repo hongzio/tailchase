@@ -56,6 +56,60 @@ func TestVimNavigationAndDeleteChord(t *testing.T) {
 	}
 }
 
+func TestTUIServiceDeleteConfirmation(t *testing.T) {
+	m := testUI(t)
+	if err := m.store.Update(func(c *Config) error {
+		c.Remotes["other"] = Remote{Type: aliasTC, Value: "tc-example"}
+		c.Services["keep"] = Service{Kind: "forward", Remote: "other", Ports: []string{"80"}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	next, _ := m.Update(m.load()())
+	m = next.(tuiModel)
+	m, _ = typeVim(t, m, "/web\n")
+	m, cmd := typeVim(t, m, "dd")
+	if cmd != nil || m.form == nil || m.form.target != "web" || !strings.Contains(m.View().Content, "Delete service: web") {
+		t.Fatal("dd did not confirm the filtered service")
+	}
+	m, _ = press(m, tea.KeyEsc)
+	cfg, err := m.store.Load()
+	if err != nil || m.form != nil || !cfg.Services["web"].Enabled {
+		t.Fatal("cancel changed the selected service", err)
+	}
+
+	m, _ = typeVim(t, m, ":delete\n")
+	if m.form == nil || m.form.operation != "service.delete" {
+		t.Fatal(":delete did not open the service confirmation")
+	}
+	if err := m.store.Update(func(c *Config) error {
+		v := c.Services["web"]
+		v.Ports = []string{"443"}
+		c.Services["web"] = v
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	m, cmd = press(m, tea.KeyEnter)
+	next, _ = m.Update(cmd())
+	m = next.(tuiModel)
+	if m.form == nil || !strings.Contains(m.form.err, "service changed elsewhere") {
+		t.Fatal("stale confirmation deleted a changed service")
+	}
+	m, _ = press(m, tea.KeyEsc)
+	next, _ = m.Update(m.load()())
+	m = next.(tuiModel)
+	m, _ = typeVim(t, m, "dd")
+	m, cmd = press(m, tea.KeyEnter)
+	if done := cmd().(uiCommandDone); done.err != nil {
+		t.Fatal(done.err)
+	}
+	cfg, err = m.store.Load()
+	if err != nil || len(cfg.Services) != 1 || cfg.Services["keep"].Remote != "other" || cfg.Remotes["friend"].Value == "" || cfg.Keys["host"].Public == "" {
+		t.Fatal("deletion did not preserve the other service, aliases, and keys", err)
+	}
+}
+
 func TestVimFormModesAndExSave(t *testing.T) {
 	m := newTUI(Store{Dir: t.TempDir()}, empty())
 	m.tab = 1

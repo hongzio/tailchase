@@ -19,6 +19,7 @@ var uiOperations = []uiOperation{
 	{"key.create", "Key · Generate or import local private key"}, {"key.generate", "Key · Generate Tailcat or SSH identity"}, {"key.add", "Key · Import existing key file"}, {"key.list", "Key · List identities"}, {"key.show", "Key · Show details / saved server address"}, {"key.private", "Key · Reveal private identity"}, {"key.delete", "Key · Delete managed identity"},
 	{"key.save-alias", "Key · Save SSH key to Alias"},
 	{"service.add", "Service · Add forward/serve"}, {"service.show", "Service · Show details / server address"}, {"allow", "Service · Configure allowed clients / anyone"}, {"enable", "Service · Enable"}, {"disable", "Service · Disable"},
+	{"service.delete", "Service · Delete service profile"},
 	{"service.ssh-keys", "Service · Configure authorized SSH keys"},
 	{"export", "Bundle · Export all aliases (encrypted)"}, {"import", "Bundle · Decrypt and import aliases"}, {"ssh", "Alias · Open SSH session"},
 	{"daemon", "Daemon · Start in background"}, {"status", "Daemon · Show status"}, {"help", "Help · All commands"},
@@ -245,6 +246,16 @@ func (m tuiModel) submitForm() (tea.Model, tea.Cmd) {
 			return uiSSHReady{cmd, cleanup, e}
 		}
 	}
+	if f.operation == "service.delete" {
+		m.busy = true
+		s := m.store
+		name := args[2]
+		original := f.services[name]
+		return m, func() tea.Msg {
+			err := s.deleteService(name, &original)
+			return uiCommandDone{title: f.title, output: "Service profile deleted.", err: err}
+		}
+	}
 	return m.executeUI(f.title, args, false)
 }
 func (m tuiModel) commandDone(msg uiCommandDone) (tea.Model, tea.Cmd) {
@@ -286,6 +297,25 @@ func requiredValue(f *uiForm, name string) error {
 		return fmt.Errorf("%s is required", name)
 	}
 	return nil
+}
+
+func (m tuiModel) deleteSelectedEntry() (tea.Model, tea.Cmd) {
+	switch m.tab {
+	case 1:
+		return m.deleteSelectedAlias()
+	case 2:
+		return m.deleteSelectedIdentity()
+	}
+	id := m.current()
+	if id == "" {
+		m.feedback(fmt.Errorf("Select a service to delete"), "")
+		return m, nil
+	}
+	m.form = &uiForm{
+		operation: "service.delete", title: "Delete service: " + id, target: id,
+		services: m.config.Services,
+	}
+	return m, nil
 }
 
 func (m tuiModel) deleteSelectedIdentity() (tea.Model, tea.Cmd) {

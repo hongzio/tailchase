@@ -25,6 +25,7 @@ type uiChoice struct {
 type uiForm struct {
 	operation, title string
 	target           string
+	services         map[string]Service
 	fields           []uiField
 	focus            int
 	choice           *uiChoice
@@ -220,6 +221,10 @@ func (m tuiModel) operationForm(id string) (*uiForm, error) {
 	case "service.show":
 		f.title = "Service details / server address"
 		f.fields = []uiField{selectField("service", "Service", service, services, false, true)}
+	case "service.delete":
+		f.title = "Delete service"
+		f.services = m.config.Services
+		f.fields = []uiField{selectField("service", "Service to delete", service, services, false, true)}
 	case "enable", "disable":
 		f.title = strings.ToUpper(id[:1]) + id[1:] + " service"
 		f.fields = []uiField{selectField("service", "Service", service, services, false, true)}
@@ -365,6 +370,12 @@ func (f *uiForm) arguments() ([]string, error) {
 		args = []string{"key", "delete", key}
 	case "service.show":
 		args = []string{"service", "show", value("service")}
+	case "service.delete":
+		name := f.target
+		if name == "" {
+			name = value("service")
+		}
+		args = []string{"service", "delete", name}
 	case "enable", "disable":
 		args = []string{f.operation, value("service")}
 	case "allow":

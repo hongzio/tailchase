@@ -102,6 +102,9 @@ func (m tuiModel) formView() string {
 			if f.operation == "remote.delete" {
 				button = "[ Delete alias ]"
 			}
+			if f.operation == "service.delete" {
+				button = "[ Delete service ]"
+			}
 			if f.operation == "import" && f.value("dry-run") == "true" {
 				button = "[ Validate only ]"
 			}
@@ -151,6 +154,8 @@ func (m tuiModel) formView() string {
 	help := "NORMAL · j/k Fields · gg/G Ends · i Edit · Enter Choose · :w Save · :q Cancel"
 	if f.insert {
 		help = "INSERT · Type value · Enter Next · Esc Normal"
+	} else if f.operation == "service.delete" && f.target != "" {
+		help = "Enter Delete · Esc Cancel"
 	}
 	return m.modalView(f.title, lines, help)
 }

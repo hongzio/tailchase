@@ -16,7 +16,7 @@ Ctrl+f/b  Page down/up
 /  Search; Enter browse; n/N next/previous match
 i/o  Add in current tab
 e  Edit selected alias
-dd  Delete selected alias / managed key (confirmation required)
+dd  Delete selected service, alias, or managed key (confirmation required)
 v  Show selected entry
 Space  Toggle service / checkbox
 a  Allowed-client picker
@@ -139,15 +139,7 @@ func (m tuiModel) exCommand(command string) (tea.Model, tea.Cmd, bool) {
 		return next, cmd, true
 	case "delete":
 		m.menu = nil
-		var next tea.Model
-		var cmd tea.Cmd
-		if m.tab == 1 {
-			next, cmd = m.deleteSelectedAlias()
-		} else if m.tab == 2 {
-			next, cmd = m.deleteSelectedIdentity()
-		} else {
-			next, cmd = m.beginOperation("key.delete")
-		}
+		next, cmd := m.deleteSelectedEntry()
 		return next, cmd, true
 	case "ssh":
 		if m.tab == 1 {

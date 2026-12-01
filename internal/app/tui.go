@@ -247,15 +247,13 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m.executeUI("Key details / saved server address", []string{"key", "show", id}, false)
 			}
 		case "d":
-			if m.picker == nil && (m.tab == 1 || m.tab == 2) && !m.busy {
-				if pending == "d" && m.deleteTarget == m.current() {
-					if m.tab == 1 {
-						return m.deleteSelectedAlias()
-					}
-					return m.deleteSelectedIdentity()
+			if m.picker == nil && !m.busy {
+				target := m.current()
+				if pending == "d" && m.deleteTarget == target {
+					return m.deleteSelectedEntry()
 				}
 				m.prefix = "d"
-				m.deleteTarget = m.current()
+				m.deleteTarget = target
 			}
 		case "/":
 			m.searching = true

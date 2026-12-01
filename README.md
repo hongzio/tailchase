@@ -90,7 +90,7 @@ A terminal size of **120 × 30** is recommended. The minimum is 50 × 16.
 | `/` | Search; press `Enter` to browse results |
 | `i` | Add an entry in the current tab |
 | `e` | Edit the selected alias's name, type, and value |
-| `dd` | Open deletion confirmation for the selected alias or managed key |
+| `dd` | Open deletion confirmation for the selected service, alias, or managed key |
 | `v` | Show details or the selected entry's TC address |
 | `Space` | Toggle a service or checkbox |
 | `a` | Choose allowed clients for a serve service |
@@ -210,6 +210,8 @@ brew services start tailchase
 `14376:4376` maps **`127.0.0.1:14376` on your computer → port `4376` on the remote server**.
 New services start disabled. Enable them with `enable` or `Space` in the TUI.
 Services displays the saved desired state separately from the actual process state.
+To delete a service, select it in Services, press `dd`, and press Enter to confirm.
+The daemon stops the deleted service and its aliases and keys remain available.
 
 ### SSH
 

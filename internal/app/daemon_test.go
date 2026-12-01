@@ -1,6 +1,7 @@
 package app
 
 import (
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -93,6 +94,37 @@ func TestDaemonLifecycle(t *testing.T) {
 		r, e := s.runtime()
 		return e == nil && r.Services["web"].State == "disabled" && len(r.Addresses) == 0
 	})
+	if e := runWithStore(s, []string{"enable", "web"}, strings.NewReader(""), io.Discard); e != nil {
+		t.Fatal(e)
+	}
+	await(func() bool {
+		r, e := s.runtime()
+		return e == nil && r.Services["web"].State == "running" && r.Addresses["web"] == "test-address"
+	})
+	started, e := os.ReadFile(trace)
+	if e != nil {
+		t.Fatal(e)
+	}
+	fields = strings.Fields(string(started))
+	pid, e = strconv.Atoi(fields[len(fields)-1])
+	if e != nil {
+		t.Fatal(e)
+	}
+	proc, e = os.FindProcess(pid)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e := runWithStore(s, []string{"service", "delete", "web"}, strings.NewReader(""), io.Discard); e != nil {
+		t.Fatal(e)
+	}
+	await(func() bool {
+		r, e := s.runtime()
+		_, exists := r.Services["web"]
+		return e == nil && !exists && len(r.Addresses) == 0
+	})
+	if proc.Signal(syscall.Signal(0)) == nil {
+		t.Fatal("worker process survived service deletion")
+	}
 	if e := cmd.Process.Signal(syscall.SIGTERM); e != nil {
 		t.Fatal(e)
 	}

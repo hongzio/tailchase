@@ -31,6 +31,7 @@ const help = `tailchase — tailcat alias, identity and service manager
       [--allow ALIAS,...] [--allow-anyone] [--ssh-authorized-keys SOURCE]
       [--ssh-key-refs key:NAME,alias:NAME]
   tailchase service show ID
+  tailchase service delete ID
   tailchase service ssh-keys ID [--ssh-key-refs key:NAME,alias:NAME] [--ssh-authorized-keys SOURCE]
   tailchase allow SERVICE [ALIAS ...] [--anyone]
   tailchase enable|disable SERVICE
@@ -323,6 +324,12 @@ func runWithStore(s Store, args []string, in io.Reader, out io.Writer) error {
 			})
 
 		case "service":
+			if sub == "delete" {
+				if err := o.check(1); err != nil {
+					return err
+				}
+				return s.DeleteService(o.pos[0])
+			}
 			if sub == "ssh-keys" {
 				if err := o.check(1, "ssh-authorized-keys", "ssh-key-refs"); err != nil {
 					return err

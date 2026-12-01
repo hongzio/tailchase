@@ -195,7 +195,7 @@ func (m tuiModel) detailLines() []string {
 				lines = append(lines, labelValue("Retry at", s.NextRetry.Local().Format("15:04:05")))
 			}
 		}
-		return append(lines, "", uiMuted.Render("Space / Enter  Toggle desired state"))
+		return append(lines, "", uiMuted.Render("Space / Enter  Toggle desired state · dd Delete"))
 	case 1:
 		r := m.config.Remotes[id]
 		lines := []string{uiAccent.Render("ALIAS DETAILS"), "", labelValue("Name", id), labelValue("Type", aliasType(r)), labelValue("Value", aliasValue(m.config, r)), "", "v  Show full value"}
@@ -301,7 +301,7 @@ func (m tuiModel) View() tea.View {
 		} else {
 			notice = uiMuted.Render(clean(notice))
 		}
-		help := "i New · j/k Move · h/l Tabs · Space Toggle · a Allow · : Actions · q Quit"
+		help := "i New · j/k Move · h/l Tabs · Space Toggle · dd Delete · a Allow · : Actions · q Quit"
 		if m.tab != 0 && m.picker == nil {
 			help = "i New · j/k Move · h/l Tabs · v Show · / Search · : Actions · q Quit"
 		}
