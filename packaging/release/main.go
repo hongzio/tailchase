@@ -37,6 +37,7 @@ type manifest struct {
 }
 
 var platforms = [][2]string{{"darwin", "arm64"}, {"darwin", "amd64"}, {"linux", "arm64"}, {"linux", "amd64"}}
+var sourcePaths = []string{"go.mod", "go.sum", "cmd", "internal"}
 
 func main() {
 	if err := run(); err != nil {
@@ -59,6 +60,12 @@ func run() error {
 	}
 	if c.FormulaRevision < 0 {
 		return fmt.Errorf("formula revision must not be negative")
+	}
+	if c.Revision == "" {
+		c.Revision, err = releaseSourceCommit()
+		if err != nil {
+			return err
+		}
 	}
 	if !regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`).MatchString(c.Version) || !regexp.MustCompile(`^[0-9a-f]{40}$`).MatchString(c.Revision) {
 		return fmt.Errorf("version must be X.Y.Z and revision a full Git commit")
@@ -116,6 +123,20 @@ func run() error {
 	fmt.Fprintf(os.Stderr, "Generated %s and four checksummed release archives in %s\n", *formula, *out)
 	return nil
 }
+func releaseSourceCommit() (string, error) {
+	status, err := exec.Command("git", append([]string{"status", "--porcelain", "--untracked-files=all", "--"}, sourcePaths...)...).Output()
+	if err != nil {
+		return "", fmt.Errorf("check release source changes: %w", err)
+	}
+	if len(status) != 0 {
+		return "", fmt.Errorf("commit desktop source changes before building a release from HEAD")
+	}
+	revision, err := exec.Command("git", "rev-parse", "--verify", "HEAD^{commit}").Output()
+	if err != nil {
+		return "", fmt.Errorf("resolve release source commit: %w", err)
+	}
+	return strings.TrimSpace(string(revision)), nil
+}
 func buildEnv(targetOS, targetArch string) []string {
 	env := []string{}
 	for _, value := range os.Environ() {
@@ -129,7 +150,7 @@ func buildEnv(targetOS, targetArch string) []string {
 	return append(env, "GOOS="+targetOS, "GOARCH="+targetArch, "CGO_ENABLED=0", "GOAMD64=v1", "GOARM64=v8.0", "GOFLAGS=")
 }
 func extractSource(revision, dir string) error {
-	cmd := exec.Command("git", "archive", "--format=tar", revision, "--", "go.mod", "go.sum", "cmd", "internal")
+	cmd := exec.Command("git", append([]string{"archive", "--format=tar", revision, "--"}, sourcePaths...)...)
 	var archive bytes.Buffer
 	cmd.Stdout = &archive
 	cmd.Stderr = os.Stderr

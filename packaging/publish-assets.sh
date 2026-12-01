@@ -5,7 +5,12 @@ source_repo="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$source_repo"
 repo="hongzio/tailchase"
 version="$(ruby -rjson -e 'puts JSON.parse(File.read(ARGV[0])).fetch("version")' packaging/release.json)"
-revision="$(ruby -rjson -e 'puts JSON.parse(File.read(ARGV[0])).fetch("revision")' packaging/release.json)"
+revision="$(ruby -rjson -e '
+  config = JSON.parse(File.read(ARGV[0]))
+  manifest = JSON.parse(File.read(ARGV[1]))
+  abort "Build manifest does not match release config" unless config.all? { |key, value| manifest[key] == value }
+  puts manifest.fetch("revision")
+' packaging/release.json dist/release-manifest.json)"
 if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || ! "$revision" =~ ^[0-9a-f]{40}$ ]]; then
   echo 'Invalid release version or revision.' >&2; exit 1
 fi
@@ -14,7 +19,6 @@ remote_revision="$(git ls-remote origin "refs/tags/$tag" "refs/tags/$tag^{}" | a
 if [[ "$remote_revision" != "$revision" ]]; then
   echo "Remote tag $tag must point to $revision before publishing." >&2; exit 1
 fi
-ruby -rjson -e 'config=JSON.parse(File.read(ARGV[0])); manifest=JSON.parse(File.read(ARGV[1])); abort "Build manifest does not match release config" unless config.all? { |k,v| manifest[k] == v }' packaging/release.json dist/release-manifest.json
 (cd dist && shasum -a 256 -c checksums.txt)
 files=("dist/tailchase_${version}_darwin_arm64.tar.gz" "dist/tailchase_${version}_darwin_amd64.tar.gz" "dist/tailchase_${version}_linux_arm64.tar.gz" "dist/tailchase_${version}_linux_amd64.tar.gz" dist/checksums.txt)
 for path in "${files[@]}"; do [[ -f "$path" ]] || { echo "Missing release asset: $path" >&2; exit 1; }; done
