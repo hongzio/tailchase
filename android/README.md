@@ -8,7 +8,7 @@ It requires Android 8.0 (API 26) or later on an arm64 or x86-64 device.
 
 | Tab | Actions |
 | --- | --- |
-| **Services** | Add forwarding and serve profiles, enable or disable them, change server access lists, inspect runtime state, and copy a running server's TC address. |
+| **Services** | Add and delete forwarding and serve profiles, enable or disable them, change server access lists, inspect runtime state, and copy a running server's TC address. |
 | **Alias** | Search, add, edit, inspect, and delete TC addresses and public nodekeys. Open an interactive SSH session from a TC alias. |
 | **Keys** | Generate client and server keys, import Tailcat private-key JSON through the Android picker, view public details and saved server addresses, reveal private material, and delete managed keys. |
 | **Menu** | Check daemon status, import or preview an encrypted alias bundle, export one, link a Tailcat key folder, and open help. |
@@ -16,6 +16,10 @@ It requires Android 8.0 (API 26) or later on an arm64 or x86-64 device.
 Tap **Enable** on a service and then **Start daemon**. Running services stay
 active when the app goes to the background. Stopping the daemon closes them
 and preserves the enabled selections for its next start.
+
+To remove a profile, tap it in **Services**, tap **Delete**, and confirm.
+Deleting a profile stops that service if it is running and keeps its aliases,
+keys, and any files in its served folder.
 
 Forwarding supports multiple comma-separated mappings and defaults to IPv4
 loopback. A serve profile accepts individual TCP ports, ranges, `all`,

@@ -104,6 +104,58 @@ func TestManagerRunsServeAndForwardWithAllowedClient(t *testing.T) {
 	}
 }
 
+func TestManagerDeletesRunningService(t *testing.T) {
+	manager, err := OpenManager(t.TempDir(), "", "", 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := tailcat.NewPrivateKey()
+	for _, args := range [][]string{
+		{"alias", "add", "target", "--type=tc", "--value=" + string(server.Public.Addr())},
+		{"service", "add", "forward", "--kind=forward", "--remote=target", "--ports=0:80"},
+		{"service", "add", "keep", "--kind=forward", "--remote=target", "--ports=0:80"},
+		{"enable", "forward"},
+		{"enable", "keep"},
+	} {
+		data, _ := json.Marshal(args)
+		if _, err := manager.Execute(string(data)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	manager.StartDaemon()
+	t.Cleanup(manager.StopDaemon)
+	forward := waitService(t, manager, "forward")
+	keep := waitService(t, manager, "keep")
+
+	if err := manager.DeleteService("forward"); err != nil {
+		t.Fatal(err)
+	}
+	config, err := manager.store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(config.Services) != 1 || !config.Services["keep"].Enabled || config.Remotes["target"].Type != "tc" {
+		t.Fatal("deletion did not preserve the other service and its alias")
+	}
+	if err := manager.DeleteService("forward"); err == nil {
+		t.Fatal("deleting an absent service succeeded")
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for manager.daemon.snapshot()["forward"].State != "" {
+		if time.Now().After(deadline) {
+			t.Fatal("deleted service is still running")
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	if conn, err := net.DialTimeout("tcp", forward.Listeners[0], time.Second); err == nil {
+		conn.Close()
+		t.Fatal("listener survived service deletion")
+	}
+	if state := manager.daemon.snapshot()["keep"]; state.State != "running" || state.Listeners[0] != keep.Listeners[0] {
+		t.Fatal("deleting one service interrupted another")
+	}
+}
+
 func localRelay(t *testing.T) *tailcfg.DERPRegion {
 	t.Helper()
 	relay := derpserver.New(key.NewNode(), logger.Discard)

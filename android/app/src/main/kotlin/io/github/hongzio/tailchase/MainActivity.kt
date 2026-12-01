@@ -434,6 +434,7 @@ class MainActivity : Activity() {
         if (entry.optJSONArray("ports").strings().contains("files")) actions.add(
             "Add file to served folder" to { openDocument { uri -> shareFile(name, uri) } },
         )
+        actions.add("Delete" to { confirmDelete("service $name") { change { it.deleteService(name) } } })
         chooseActions(name, actions)
     }
 

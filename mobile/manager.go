@@ -86,6 +86,17 @@ func (m *Manager) Execute(argsJSON string) (string, error) {
 	return m.store.RunEmbedded(args)
 }
 
+// DeleteService removes the saved profile, which the daemon reconciles on its next poll.
+func (m *Manager) DeleteService(name string) error {
+	return m.store.Update(func(c *app.Config) error {
+		if _, ok := c.Services[name]; !ok {
+			return errors.New("service not found")
+		}
+		delete(c.Services, name)
+		return nil
+	})
+}
+
 func (m *Manager) GenerateKey(name, role string) error {
 	private := tailcat.NewPrivateKey()
 	if role == "server" {
