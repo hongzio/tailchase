@@ -147,6 +147,12 @@ func sendSyncError(conn net.Conn, err error) {
 	_ = writeSyncMessage(conn, syncMessage{Type: "error", Error: err.Error()})
 }
 
+// sendSyncBye acknowledges the joiner's final message so it can close at once.
+func sendSyncBye(conn net.Conn) {
+	conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
+	_ = writeSyncMessage(conn, syncMessage{Type: "bye"})
+}
+
 const (
 	SyncConnected = "connected"
 	SyncProposal  = "proposal"
@@ -310,6 +316,7 @@ func (h *SyncHost) session(conn net.Conn, hello syncMessage, helloErr error) err
 		return err
 	}
 	if m.Type == "cancel" {
+		sendSyncBye(conn)
 		h.emit(SyncEvent{Kind: SyncFinished, Device: peer, Message: "Sync was cancelled on " + peer + "."})
 		return nil
 	}
@@ -347,6 +354,7 @@ func (h *SyncHost) session(conn net.Conn, hello syncMessage, helloErr error) err
 				return nil
 			}
 		case <-left:
+			sendSyncBye(conn)
 			h.emit(SyncEvent{Kind: SyncFinished, Device: peer, Message: "Sync was cancelled on " + peer + "; nothing changed here."})
 			return nil
 		case <-h.ctx.Done():
@@ -366,6 +374,7 @@ func (h *SyncHost) session(conn net.Conn, hello syncMessage, helloErr error) err
 	if err != nil {
 		return fmt.Errorf("this device was updated (%s), but %w", summary, err)
 	}
+	sendSyncBye(conn)
 	h.emit(SyncEvent{Kind: SyncFinished, Device: peer, Message: fmt.Sprintf("Synced with %s. This device: %s. %s: %s.", peer, summary, peer, done.Summary)})
 	return nil
 }
@@ -450,24 +459,25 @@ func (j *SyncJoin) Apply(choices map[string]string) (string, error) {
 	summary := syncSummary(plan.Local)
 	j.conn.SetWriteDeadline(time.Now().Add(syncHelloTimeout))
 	if writeSyncMessage(j.conn, syncMessage{Type: "done", Summary: summary}) == nil {
-		j.awaitClose()
+		j.awaitBye()
 	}
 	return fmt.Sprintf("This device: %s. %s: %s.", summary, j.Peer.Device, result.Summary), nil
 }
 
-// awaitClose waits briefly for the host to close the connection after a final
-// message. Closing first can drop the message: a userspace tunnel torn down
-// right after a write may never transmit it.
-func (j *SyncJoin) awaitClose() {
+// awaitBye waits briefly for the host to acknowledge a final message, or to
+// close the connection. Closing first can drop the message: a userspace
+// tunnel torn down right after a write may never transmit it. Over a tunnel
+// the host's close can take seconds to arrive, so the host acknowledges.
+func (j *SyncJoin) awaitBye() {
 	j.conn.SetReadDeadline(time.Now().Add(5 * time.Second))
-	_, _ = io.Copy(io.Discard, j.conn)
+	_, _ = readSyncMessage(j.conn)
 }
 
 // Cancel tells the host nothing will change and ends the session.
 func (j *SyncJoin) Cancel() {
 	j.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
 	if writeSyncMessage(j.conn, syncMessage{Type: "cancel"}) == nil {
-		j.awaitClose()
+		j.awaitBye()
 	}
 	j.conn.Close()
 }

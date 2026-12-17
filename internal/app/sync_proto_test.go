@@ -1,9 +1,11 @@
 package app
 
 import (
+	"bytes"
 	"net"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -279,5 +281,66 @@ func TestSyncJoinerCancelWhileHostDecides(t *testing.T) {
 	}
 	if len(aliasValues(t, mac)) != 1 || len(aliasValues(t, phone)) != 1 {
 		t.Fatal("a cancelled sync changed aliases")
+	}
+}
+
+// recordingConn keeps every byte the joiner reads.
+type recordingConn struct {
+	net.Conn
+	mu   sync.Mutex
+	read bytes.Buffer
+}
+
+func (c *recordingConn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	c.mu.Lock()
+	c.read.Write(p[:n])
+	c.mu.Unlock()
+	return n, err
+}
+
+func (c *recordingConn) lastMessage(t *testing.T) string {
+	t.Helper()
+	c.mu.Lock()
+	r := bytes.NewReader(c.read.Bytes())
+	c.mu.Unlock()
+	last := ""
+	for {
+		m, err := readSyncMessage(r)
+		if err != nil {
+			return last
+		}
+		last = m.Type
+	}
+}
+
+func TestSyncHostAcknowledgesFinalMessages(t *testing.T) {
+	for _, cancel := range []bool{false, true} {
+		mac := syncTestStore(t, "mac", map[string]string{"home": "tc-home"})
+		phone := syncTestStore(t, "s25", map[string]string{"home": "tc-home"})
+		h, ticket := startTestSyncHost(t, mac)
+		raw, err := net.Dial("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(int(ticket.Port))))
+		if err != nil {
+			t.Fatal(err)
+		}
+		conn := &recordingConn{Conn: raw}
+		j, err := phone.JoinSync(conn, ticket, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		nextSyncEvent(t, h, SyncConnected)
+		if cancel {
+			j.Cancel()
+		} else {
+			if _, err := j.Apply(nil); err != nil {
+				t.Fatal(err)
+			}
+			nextSyncEvent(t, h, SyncApplied)
+		}
+		nextSyncEvent(t, h, SyncFinished)
+		if got := conn.lastMessage(t); got != "bye" {
+			t.Fatalf("cancel=%v: last message from host = %q, want bye", cancel, got)
+		}
+		j.Close()
 	}
 }
