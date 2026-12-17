@@ -256,3 +256,28 @@ func TestSyncTicketExpires(t *testing.T) {
 		t.Fatal(e.Err)
 	}
 }
+
+func TestSyncJoinerCancelWhileHostDecides(t *testing.T) {
+	mac := syncTestStore(t, "mac", map[string]string{"home": "tc-home"})
+	phone := syncTestStore(t, "s25", map[string]string{"cafe": "tc-cafe"})
+	h, ticket := startTestSyncHost(t, mac)
+	j, err := joinTestSync(t, phone, ticket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nextSyncEvent(t, h, SyncConnected)
+	result := make(chan error, 1)
+	go func() { _, err := j.Apply(nil); result <- err }()
+	nextSyncEvent(t, h, SyncProposal)
+	j.Cancel()
+	if e := nextSyncEvent(t, h, SyncFinished); !strings.Contains(e.Message, "cancelled on s25") {
+		t.Fatal(e.Message)
+	}
+	h.Decide(true)
+	if err := <-result; err == nil {
+		t.Fatal("cancelled apply reported success")
+	}
+	if len(aliasValues(t, mac)) != 1 || len(aliasValues(t, phone)) != 1 {
+		t.Fatal("a cancelled sync changed aliases")
+	}
+}

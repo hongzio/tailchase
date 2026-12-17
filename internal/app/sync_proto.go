@@ -322,13 +322,33 @@ func (h *SyncHost) session(conn net.Conn, hello syncMessage, helloErr error) err
 			changes = append(changes, DescribeSyncOp(op))
 		}
 		h.emit(SyncEvent{Kind: SyncProposal, Device: peer, Changes: changes})
+		// The joiner sends nothing until the result, so anything it sends
+		// while the user decides is a cancellation or a disconnect.
+		left := make(chan error, 1)
+		conn.SetReadDeadline(time.Time{})
+		go func() {
+			m, err := readSyncMessage(conn)
+			if err == nil && m.Type != "cancel" {
+				err = fmt.Errorf("unexpected sync message %q from %s", m.Type, peer)
+			}
+			left <- err
+		}()
 		select {
 		case accept := <-h.decision:
+			conn.SetReadDeadline(time.Now())
+			var timeout net.Error
+			if err := <-left; !errors.As(err, &timeout) || !timeout.Timeout() {
+				h.emit(SyncEvent{Kind: SyncFinished, Device: peer, Message: peer + " left before the decision; nothing changed here."})
+				return nil
+			}
 			if !accept {
 				sendSyncError(conn, errors.New("changes were declined on "+snap.Device))
 				h.emit(SyncEvent{Kind: SyncFinished, Device: peer, Message: "Declined; nothing changed on either device."})
 				return nil
 			}
+		case <-left:
+			h.emit(SyncEvent{Kind: SyncFinished, Device: peer, Message: "Sync was cancelled on " + peer + "; nothing changed here."})
+			return nil
 		case <-h.ctx.Done():
 			return h.ctx.Err()
 		}
@@ -429,14 +449,26 @@ func (j *SyncJoin) Apply(choices map[string]string) (string, error) {
 	}
 	summary := syncSummary(plan.Local)
 	j.conn.SetWriteDeadline(time.Now().Add(syncHelloTimeout))
-	_ = writeSyncMessage(j.conn, syncMessage{Type: "done", Summary: summary})
+	if writeSyncMessage(j.conn, syncMessage{Type: "done", Summary: summary}) == nil {
+		j.awaitClose()
+	}
 	return fmt.Sprintf("This device: %s. %s: %s.", summary, j.Peer.Device, result.Summary), nil
+}
+
+// awaitClose waits briefly for the host to close the connection after a final
+// message. Closing first can drop the message: a userspace tunnel torn down
+// right after a write may never transmit it.
+func (j *SyncJoin) awaitClose() {
+	j.conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	_, _ = io.Copy(io.Discard, j.conn)
 }
 
 // Cancel tells the host nothing will change and ends the session.
 func (j *SyncJoin) Cancel() {
 	j.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
-	_ = writeSyncMessage(j.conn, syncMessage{Type: "cancel"})
+	if writeSyncMessage(j.conn, syncMessage{Type: "cancel"}) == nil {
+		j.awaitClose()
+	}
 	j.conn.Close()
 }
 
