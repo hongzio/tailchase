@@ -41,7 +41,9 @@ or SSH public aliases to authorize them. Open the existing profile's
 
 To sync with a computer, run `tailchase sync` there and open **Menu → Sync
 with QR** on the phone. The Google code scanner needs no camera permission;
-on first use Google Play services may download it. **Enter sync code**
+on first use Google Play services may download it. The scanner ignores
+taps while another app draws over the screen, such as an edge-gesture app;
+close it with Back in that case. **Enter sync code**
 accepts the text printed under the QR code instead. The phone lists the
 changes for both devices and asks you to resolve each conflict, then waits
 for the computer to accept before applying its own changes. Server keys are
