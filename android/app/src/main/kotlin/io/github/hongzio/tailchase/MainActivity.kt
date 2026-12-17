@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
@@ -37,6 +38,7 @@ import java.io.File
 import java.util.Locale
 import java.util.concurrent.Executors
 import mobile.Manager
+import mobile.Mobile
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -526,6 +528,11 @@ class MainActivity : Activity() {
             showInformation("Daemon status", text)
             true
         }
+        val device = state.optString("device_name")
+        menu.add(if (device.isEmpty()) "Set device name" else "Device name: $device").setOnMenuItemClickListener {
+            deviceNameForm(device)
+            true
+        }
         menu.add("Import encrypted aliases").setOnMenuItemClickListener { openDocument(::importBundle); true }
         menu.add("Export encrypted aliases").setOnMenuItemClickListener { exportBundle(); true }
         menu.add("Link Tailcat key folder").setOnMenuItemClickListener {
@@ -539,11 +546,22 @@ class MainActivity : Activity() {
             menu.add("Disconnect key folder").setOnMenuItemClickListener { change { documents.unlink() }; true }
         }
         menu.add("Help").setOnMenuItemClickListener {
-            showInformation("Help", "Alias stores TC addresses for forwarding and SSH, and nodekeys for access lists. Keys stores client and server identities. Services stores forwards and servers. Enable a service and start the daemon to run it. Use the Menu to transfer an encrypted alias bundle.")
+            showInformation("Help", "Alias stores TC addresses for forwarding and SSH, and nodekeys for access lists. Keys stores client and server identities. Services stores forwards and servers. Enable a service and start the daemon to run it. Use the Menu to name this device and to transfer an encrypted alias bundle.")
             true
         }
         show()
     }
+
+    private fun deviceNameForm(current: String) {
+        val form = form()
+        val name = form.input("Device name", current.ifEmpty { suggestedDeviceName() })
+        form.show("Device name", "Save") { execute("device", "name", name.value()) }
+    }
+
+    private fun suggestedDeviceName(): String = Mobile.suggestDeviceName(
+        Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME).orEmpty(),
+        Build.MODEL.orEmpty(),
+    )
 
     private fun importBundle(uri: Uri) {
         val form = form()

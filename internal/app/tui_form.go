@@ -249,6 +249,13 @@ func (m tuiModel) operationForm(id string) (*uiForm, error) {
 	case "export":
 		f.title = "Export all aliases (encrypted)"
 		f.fields = []uiField{field("output", "Output file (must not exist)", "", true), passwordField("password", "Encryption password"), passwordField("confirmation", "Confirm password")}
+	case "device":
+		f.title = "Device name"
+		name := m.config.DeviceName
+		if name == "" {
+			name = DefaultDeviceName()
+		}
+		f.fields = []uiField{field("name", "Name shown on other devices for this device's keys", name, true)}
 	case "import":
 		f.title = "Import aliases (encrypted)"
 		f.fields = []uiField{field("file", "Encrypted bundle file path", "", true), passwordField("password", "Decryption password"), selectField("dry-run", "Validate only (no writes)", "false", []string{"false", "true"}, false, false)}
@@ -401,6 +408,8 @@ func (f *uiForm) arguments() ([]string, error) {
 		if value("dry-run") == "true" {
 			args = append(args, "--dry-run")
 		}
+	case "device":
+		args = []string{"device", "name", value("name")}
 	case "ssh":
 		remote := value("remote")
 		if f.target != "" {

@@ -18,6 +18,7 @@ func (s Store) RunEmbedded(args []string) (string, error) {
 	allowed := map[string][]string{
 		"alias": {"add", "set", "show", "delete"}, "service": {"add", "ssh-keys"},
 		"key": {"show", "delete", "save-alias"}, "allow": nil, "enable": nil, "disable": nil,
+		"device": {"name"},
 	}
 	subs, ok := allowed[args[0]]
 	if !ok || subs != nil && (len(args) < 2 || !slices.Contains(subs, args[1])) {

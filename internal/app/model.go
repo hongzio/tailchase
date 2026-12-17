@@ -53,11 +53,12 @@ type Service struct {
 	SSHKeyRefs        []string `json:"ssh_key_refs,omitempty"`
 }
 type Config struct {
-	Version  int                 `json:"version"`
-	Keys     map[string]Identity `json:"keys"`
-	Remotes  map[string]Remote   `json:"remotes"`
-	Services map[string]Service  `json:"services"`
-	Warnings []string            `json:"-"`
+	Version    int                 `json:"version"`
+	DeviceName string              `json:"device_name,omitempty"`
+	Keys       map[string]Identity `json:"keys"`
+	Remotes    map[string]Remote   `json:"remotes"`
+	Services   map[string]Service  `json:"services"`
+	Warnings   []string            `json:"-"`
 }
 type Store struct {
 	Dir       string
@@ -120,6 +121,9 @@ func (c Config) Validate() error {
 	}
 	if c.Version != schema {
 		return fmt.Errorf("unsupported schema version %d", c.Version)
+	}
+	if c.DeviceName != "" && !validDeviceName.MatchString(c.DeviceName) {
+		return errInvalidDeviceName
 	}
 	for n, k := range c.Keys {
 		if !validIdentityName(n) {

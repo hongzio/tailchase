@@ -37,6 +37,7 @@ const help = `tailchase — tailcat alias, identity and service manager
   tailchase enable|disable SERVICE
   tailchase export --output FILE
   tailchase import FILE [--dry-run]
+  tailchase device name [NAME]
   tailchase ssh ALIAS [--user USER] [--client-key KEY] [--ssh-key KEY]
   tailchase daemon
   tailchase status
@@ -50,6 +51,7 @@ The remote subcommand remains a compatibility synonym for alias.
 Exports contain all aliases and unnamed public values from Keys, encrypted with a password.
 Export asks for a password twice; import asks once. Private keys and services are not exported.
 key show reveals saved server addresses without starting serve (addresses are sensitive).
+device name labels this device's keys for other devices; without NAME it shows the current name.
 `
 
 type options struct {
@@ -466,6 +468,26 @@ func runWithStore(s Store, args []string, in io.Reader, out io.Writer) error {
 		} else {
 			fmt.Fprintln(out, "Imported aliases:", summary)
 		}
+		return nil
+	case "device":
+		if len(o.pos) == 0 || o.pos[0] != "name" || len(o.pos) > 2 || len(o.flags) > 0 {
+			return errors.New("usage: tailchase device name [NAME]")
+		}
+		if len(o.pos) == 2 {
+			if err = s.SetDeviceName(o.pos[1]); err == nil {
+				fmt.Fprintf(out, "Device name set to %s.\n", strings.TrimSpace(o.pos[1]))
+			}
+			return err
+		}
+		c, err := s.Load()
+		if err != nil {
+			return err
+		}
+		if c.DeviceName == "" {
+			fmt.Fprintf(out, "Device name is not set. Suggested: %s\nSet it with: tailchase device name NAME\n", DefaultDeviceName())
+			return nil
+		}
+		fmt.Fprintln(out, c.DeviceName)
 		return nil
 	case "status":
 		if err = o.check(0); err != nil {

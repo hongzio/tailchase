@@ -28,7 +28,7 @@ Choices: j/k move, / search, Space select, Enter apply
 :w  Save form / allowed clients / selection
 :q  Cancel / close; :qa quit application
 :new :edit :delete :ssh :private
-:import :export :daemon :status :allow :help
+:import :export :device :daemon :status :allow :help
 :services :alias :keys
 All CLI operations are also available by their action IDs.`
 

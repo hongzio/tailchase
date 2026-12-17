@@ -22,6 +22,7 @@ var uiOperations = []uiOperation{
 	{"service.delete", "Service · Delete service profile"},
 	{"service.ssh-keys", "Service · Configure authorized SSH keys"},
 	{"export", "Bundle · Export all aliases (encrypted)"}, {"import", "Bundle · Decrypt and import aliases"}, {"ssh", "Alias · Open SSH session"},
+	{"device", "Device · Set this device's name"},
 	{"daemon", "Daemon · Start in background"}, {"status", "Daemon · Show status"}, {"help", "Help · All commands"},
 }
 
