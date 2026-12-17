@@ -39,12 +39,18 @@ internal class SyncFlow(private val activity: MainActivity, private val done: ()
             }
             .addOnCanceledListener { end(cancel = false) }
             .addOnFailureListener {
-                val message = if ((it as? MlKitException)?.errorCode == MlKitException.CODE_SCANNER_UNAVAILABLE) {
-                    "The Google code scanner is still downloading or unavailable. Try again shortly, or use Enter sync code."
-                } else {
-                    it.message ?: "Could not open the code scanner. Use Enter sync code instead."
+                // Closing the scanner can arrive as a failure. Back returns INTERNAL
+                // on some Play services versions, so that one gets a hint, not an error.
+                when ((it as? MlKitException)?.errorCode) {
+                    MlKitException.CODE_SCANNER_CANCELLED, MlKitException.CANCELLED -> end(cancel = false)
+                    MlKitException.INTERNAL -> {
+                        end(cancel = false)
+                        Toast.makeText(activity, "No QR code was scanned", Toast.LENGTH_SHORT).show()
+                    }
+                    MlKitException.CODE_SCANNER_UNAVAILABLE ->
+                        fail("The Google code scanner is still downloading or unavailable. Try again shortly, or use Enter sync code.")
+                    else -> fail(it.message ?: "Could not open the code scanner. Use Enter sync code instead.")
                 }
-                fail(message)
             }
     }
 
