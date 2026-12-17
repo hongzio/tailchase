@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -185,7 +186,8 @@ func TestEncryptedFileFailuresPreserveFilesAndConfig(t *testing.T) {
 	if !bytes.Equal(encrypted, after) {
 		t.Fatal("existing encrypted file changed")
 	}
-	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0600 {
+	// Windows has no Unix permission bits; there only the file must exist.
+	if info, err := os.Stat(path); err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0600) {
 		t.Fatal("export permissions", err)
 	}
 	configPath := filepath.Join(s.Dir, "config.json")
