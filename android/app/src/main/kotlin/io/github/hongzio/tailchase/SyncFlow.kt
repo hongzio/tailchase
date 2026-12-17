@@ -70,7 +70,7 @@ internal class SyncFlow(private val activity: MainActivity, private val done: ()
                 end(cancel = true)
             }
             .create()
-        activity.showDialog(progress, secure = true)
+        activity.showDialog(progress)
         background({ Tailchase.open(activity.applicationContext).startSync(code) }, { started ->
             if (cancelled || ended) {
                 Thread { started.cancel() }.start()
@@ -149,7 +149,7 @@ internal class SyncFlow(private val activity: MainActivity, private val done: ()
             .setNegativeButton("Cancel") { _, _ -> end(cancel = true) }
             .setPositiveButton("Apply", null)
             .create()
-        activity.showDialog(dialog, secure = true)
+        activity.showDialog(dialog)
         // Keep the dialog open until every conflict has a choice.
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             if (plan.getInt("unresolved") > 0) {
