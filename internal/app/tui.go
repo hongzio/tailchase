@@ -48,6 +48,9 @@ type tuiModel struct {
 	form          *uiForm
 	menu          *uiMenu
 	result        *uiResult
+	sync          *uiSync
+	// startSync replaces StartSyncHost in tests.
+	startSync func() (*SyncHost, error)
 }
 
 func newTUI(s Store, c Config) tuiModel {
@@ -64,7 +67,11 @@ func (s Store) tui(in io.Reader, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	_, err = tea.NewProgram(newTUI(s, c), tea.WithInput(in), tea.WithOutput(out)).Run()
+	final, err := tea.NewProgram(newTUI(s, c), tea.WithInput(in), tea.WithOutput(out)).Run()
+	// Quitting mid-sync must not leave the temporary tailcat server running.
+	if m, ok := final.(tuiModel); ok && m.sync != nil && m.sync.host != nil {
+		m.sync.host.Close()
+	}
 	return err
 }
 func (m tuiModel) Init() tea.Cmd { return tea.Batch(m.load(), nextTUITick()) }
@@ -148,6 +155,10 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case uiCommandDone:
 		return m.commandDone(msg)
+	case uiSyncStarted:
+		return m.syncStarted(msg)
+	case uiSyncEvent:
+		return m.syncEvent(msg)
 	case uiSSHReady:
 		if msg.err != nil {
 			m.busy = false
@@ -178,6 +189,9 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, tea.Quit
 			}
 			return m, nil
+		}
+		if m.sync != nil {
+			return m.updateSync(key)
 		}
 		if m.menu != nil {
 			return m.updateMenu(msg)

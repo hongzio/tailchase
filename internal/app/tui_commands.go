@@ -22,7 +22,7 @@ var uiOperations = []uiOperation{
 	{"service.delete", "Service · Delete service profile"},
 	{"service.ssh-keys", "Service · Configure authorized SSH keys"},
 	{"export", "Bundle · Export all aliases (encrypted)"}, {"import", "Bundle · Decrypt and import aliases"}, {"ssh", "Alias · Open SSH session"},
-	{"device", "Device · Set this device's name"},
+	{"device", "Device · Set this device's name"}, {"sync", "Sync · Share aliases with another device by QR"},
 	{"daemon", "Daemon · Start in background"}, {"status", "Daemon · Show status"}, {"help", "Help · All commands"},
 }
 
@@ -40,6 +40,8 @@ type uiCommandDone struct {
 	title, output string
 	err           error
 	keepForm      bool
+	// next starts another operation after success instead of showing output.
+	next string
 }
 type uiSSHReady struct {
 	cmd     *exec.Cmd
@@ -141,6 +143,16 @@ func (m tuiModel) beginOperation(id string) (tea.Model, tea.Cmd) {
 	case "help":
 		m.result = &uiResult{title: "All commands", content: vimHelp + "\n\nCLI reference\n\n" + help}
 		return m, nil
+	case "sync":
+		if m.config.DeviceName == "" {
+			f, _ := m.operationForm("device")
+			f.title = "Name this device before syncing"
+			f.next = "sync"
+			m.form = f
+			m.form.insert = true
+			return m, m.form.focusField()
+		}
+		return m.openSync()
 	case "daemon":
 		m.busy = true
 		s := m.store
@@ -169,7 +181,7 @@ func (m tuiModel) executeUI(title string, args []string, keep bool) (tea.Model, 
 	return m, func() tea.Msg {
 		var output bytes.Buffer
 		e := runWithStore(s, args, strings.NewReader(""), &output)
-		return uiCommandDone{title, output.String(), e, keep}
+		return uiCommandDone{title: title, output: output.String(), err: e, keepForm: keep}
 	}
 }
 func prettyResult(s string) string {
@@ -247,6 +259,15 @@ func (m tuiModel) submitForm() (tea.Model, tea.Cmd) {
 			return uiSSHReady{cmd, cleanup, e}
 		}
 	}
+	if f.next != "" {
+		m.busy = true
+		s, title, next := m.store, f.title, f.next
+		return m, func() tea.Msg {
+			var output bytes.Buffer
+			e := runWithStore(s, args, strings.NewReader(""), &output)
+			return uiCommandDone{title: title, output: output.String(), err: e, next: next}
+		}
+	}
 	if f.operation == "service.delete" {
 		m.busy = true
 		s := m.store
@@ -274,6 +295,10 @@ func (m tuiModel) commandDone(msg uiCommandDone) (tea.Model, tea.Cmd) {
 	}
 	if !msg.keepForm {
 		m.form = nil
+	}
+	if msg.next == "sync" {
+		next, cmd := m.openSync()
+		return next, tea.Batch(cmd, m.load())
 	}
 	output := strings.TrimSpace(msg.output)
 	if output == "" {

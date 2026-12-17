@@ -237,6 +237,8 @@ func (m tuiModel) View() tea.View {
 	var content string
 	if m.width < 50 || m.height < 16 {
 		content = "TAILCHASE\n\nResize terminal to at least 50 × 16.\nq / Ctrl+C quit"
+	} else if m.sync != nil {
+		content = m.syncView()
 	} else if m.menu != nil {
 		content = m.menuView()
 	} else if m.result != nil {

@@ -24,6 +24,7 @@ type uiChoice struct {
 }
 type uiForm struct {
 	operation, title string
+	next             string
 	target           string
 	services         map[string]Service
 	fields           []uiField

@@ -38,6 +38,7 @@ const help = `tailchase — tailcat alias, identity and service manager
   tailchase export --output FILE
   tailchase import FILE [--dry-run]
   tailchase device name [NAME]
+  tailchase sync
   tailchase ssh ALIAS [--user USER] [--client-key KEY] [--ssh-key KEY]
   tailchase daemon
   tailchase status
@@ -52,6 +53,7 @@ Exports contain all aliases and unnamed public values from Keys, encrypted with 
 Export asks for a password twice; import asks once. Private keys and services are not exported.
 key show reveals saved server addresses without starting serve (addresses are sensitive).
 device name labels this device's keys for other devices; without NAME it shows the current name.
+sync shows a one-time QR code; scan it in Tailchase for Android to merge both address books.
 `
 
 type options struct {
@@ -489,6 +491,11 @@ func runWithStore(s Store, args []string, in io.Reader, out io.Writer) error {
 		}
 		fmt.Fprintln(out, c.DeviceName)
 		return nil
+	case "sync":
+		if err = o.check(0); err != nil {
+			return err
+		}
+		return s.syncCommand(in, out)
 	case "status":
 		if err = o.check(0); err != nil {
 			return err
