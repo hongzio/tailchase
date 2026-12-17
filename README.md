@@ -67,7 +67,7 @@ For the Android app, see [development on a physical device](android/README.md).
 | **Alias** | An address book of `name + type + value` entries. Types are `tc` and `nodekey` |
 | **Keys** | Local client/server private keys: generate, import from a file, and inspect. Existing tailcat keys appear automatically |
 
-Managing Alias and Keys entries or exporting and importing your address book does not require a daemon.
+Managing Alias and Keys entries, syncing, or exporting and importing your address book does not require a daemon.
 The daemon runs enabled services and maintains their connections. It continues running after the TUI closes.
 
 Local client keys are selected independently for each SSH connection or forward service.
@@ -103,7 +103,7 @@ Open choice fields with `Enter`, navigate with `j/k`, and confirm with `Enter`.
 
 - **Save:** `Esc` → `:w` → `Enter`
 - **Cancel:** `Esc` → `:q` → `Enter`
-- **Run a command:** enter `:export`, `:import`, `:ssh`, `:status`, `:daemon`, or `:help`, then press `Enter`
+- **Run a command:** enter `:sync`, `:device`, `:export`, `:import`, `:ssh`, `:status`, `:daemon`, or `:help`, then press `Enter`
 
 ## Alias address book
 
@@ -235,6 +235,43 @@ after any Tailcat client allowlist.
 When connecting from the TUI, choose the **Saved SSH key** in the SSH form.
 The CLI equivalent is `tailchase ssh ALIAS --ssh-key KEY`. Connecting with
 a saved SSH private key requires Tailcat v0.8.0 or later.
+
+## Sync with Android by QR code
+
+```sh
+tailchase device name studio
+tailchase sync
+```
+
+`tailchase sync`, or `:sync` in the TUI, shows a one-time QR code. In
+Tailchase for Android, open **Menu → Sync with QR** and scan it, or choose
+**Enter sync code** and type the code printed under the QR code. The TUI
+shows only the code when the terminal is too small for the QR code. A code
+accepts one device and expires after 3 minutes.
+
+- **Device name:** each device needs a unique name of up to 24 letters,
+  digits, `-`, or `_`, starting with a letter or digit. The first sync asks
+  for one and suggests the hostname. Change it later with
+  `tailchase device name NAME` or `:device`.
+- **What is exchanged:** aliases, plus the public values of local keys.
+  Server keys are offered as their TC address, using the live address of a
+  running service, and client keys as their nodekey. The other device saves
+  them as `DEVICE-KEY`, such as `studio-office`. Private keys and services
+  are never transferred.
+- **Merging:** both address books end up with every entry. Placeholder
+  names such as `unnamed-tc-2` are replaced with real names. When a device's
+  own server key has a new TC address, the other device updates its alias;
+  a changed nodekey is always confirmed.
+- **Conflicts:** an alias with different values, or a value saved under
+  different names, is resolved on the phone: use one device's version on
+  both, or keep both. An alias referenced by an allowlist or SSH key
+  selection is never overwritten.
+- **Confirmation:** the computer lists the changes it will receive and asks
+  `Apply them? [y/N]`. Nothing changes on either device until it accepts.
+- **Connection:** while the code is shown, the computer runs a temporary
+  `tailcat serve --key=new`. It stops when the sync finishes, expires, or is
+  cancelled with `q` or `Ctrl+C`. Anyone with the code can join, so share
+  it only with your own devices.
 
 ## Encrypted export and import
 

@@ -11,7 +11,7 @@ It requires Android 8.0 (API 26) or later on an arm64 or x86-64 device.
 | **Services** | Add and delete forwarding and serve profiles, enable or disable them, change server access lists, inspect runtime state, and copy a running server's TC address. |
 | **Alias** | Manage TC addresses, public nodekeys, and OpenSSH public keys. Open an interactive SSH session from a TC alias. |
 | **Keys** | Generate Tailcat and Ed25519 SSH keys, import Tailcat private-key JSON, view public details, and save an SSH public key as an alias. |
-| **Menu** | Check daemon status, import or preview an encrypted alias bundle, export one, link a Tailcat key folder, and open help. |
+| **Menu** | Check daemon status, name this device, sync aliases with a computer by QR code, import or preview an encrypted alias bundle, export one, link a Tailcat key folder, and open help. |
 
 Tap **Enable** on a service and then **Start daemon**. Running services stay
 active when the app goes to the background. Stopping the daemon closes them
@@ -38,6 +38,17 @@ tap **Save public key as alias** to include it in an encrypted alias bundle.
 When creating a serve profile with `ssh` or `files`, select saved SSH keys
 or SSH public aliases to authorize them. Open the existing profile's
 **SSH authorized keys** action to edit its selection.
+
+To sync with a computer, run `tailchase sync` there and open **Menu → Sync
+with QR** on the phone. The Google code scanner needs no camera permission;
+on first use Google Play services may download it. **Enter sync code**
+accepts the text printed under the QR code instead. The phone lists the
+changes for both devices and asks you to resolve each conflict, then waits
+for the computer to accept before applying its own changes. Server keys are
+shared as their TC address and client keys as their nodekey, named after
+this device. Set its name from the device name item in **Menu**. See
+[Sync with Android by QR code](../README.md#sync-with-android-by-qr-code)
+for the merge rules.
 
 Use **Link Tailcat key folder** to discover read-only Tailcat keys from a
 folder provided by the Android picker. Use individual import if the folder
