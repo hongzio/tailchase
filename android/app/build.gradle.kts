@@ -2,6 +2,11 @@ plugins {
     id("com.android.application") version "9.5.3"
 }
 
+// Release signing reads the keystore from the environment so no secret is
+// stored in the repository. Without it, assembleRelease builds an unsigned APK.
+val releaseKeystore = providers.environmentVariable("TAILCHASE_RELEASE_KEYSTORE")
+val releasePassword = providers.environmentVariable("TAILCHASE_RELEASE_STORE_PASSWORD")
+
 android {
     namespace = "io.github.hongzio.tailchase"
     compileSdk = 36
@@ -12,6 +17,24 @@ android {
         targetSdk = 36
         versionCode = 3
         versionName = "0.1.2"
+    }
+
+    signingConfigs {
+        create("release") {
+            if (releaseKeystore.isPresent) {
+                storeFile = file(releaseKeystore.get())
+                storePassword = releasePassword.get()
+                keyAlias = providers.environmentVariable("TAILCHASE_RELEASE_KEY_ALIAS").getOrElse("tailchase")
+                // PKCS12 keystores use the store password for the key.
+                keyPassword = storePassword
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            if (releaseKeystore.isPresent) signingConfig = signingConfigs.getByName("release")
+        }
     }
 }
 

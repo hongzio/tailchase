@@ -22,6 +22,20 @@ run = [
 description = "Build the debug APK"
 run = "gradle :app:assembleDebug"
 
+[tasks.release]
+description = "Build the release APK signed with the key in the macOS keychain"
+run = '''
+set -e
+export TAILCHASE_RELEASE_KEYSTORE="${TAILCHASE_RELEASE_KEYSTORE:-$HOME/.config/tailchase-release/tailchase-release.p12}"
+if [ -z "${TAILCHASE_RELEASE_STORE_PASSWORD:-}" ]; then
+  TAILCHASE_RELEASE_STORE_PASSWORD="$(security find-generic-password -s tailchase-release-keystore -a tailchase -w)"
+  export TAILCHASE_RELEASE_STORE_PASSWORD
+fi
+gradle :app:assembleRelease
+"$ANDROID_HOME/build-tools/36.0.0/apksigner" verify app/build/outputs/apk/release/app-release.apk
+echo "Signed APK: app/build/outputs/apk/release/app-release.apk"
+'''
+
 [tasks.devices]
 description = "List devices detected by ADB"
 run = "adb devices -l"

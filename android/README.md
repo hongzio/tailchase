@@ -76,6 +76,15 @@ mise run build
 
 The debug APK is at `app/build/outputs/apk/debug/app-debug.apk`.
 
+`mise run release` builds `app/build/outputs/apk/release/app-release.apk`
+and verifies its signature. It signs with the PKCS12 keystore at
+`~/.config/tailchase-release/tailchase-release.p12`, alias `tailchase`,
+whose password is the `tailchase-release-keystore` item in the macOS
+keychain. Set `TAILCHASE_RELEASE_KEYSTORE`,
+`TAILCHASE_RELEASE_STORE_PASSWORD`, and `TAILCHASE_RELEASE_KEY_ALIAS` to
+use another key. Updates install only over an APK signed with the same key,
+so back up the keystore and its password.
+
 ## Run on a physical device
 
 For USB, enable **USB debugging**, connect the unlocked device, and approve the
