@@ -64,4 +64,6 @@ val bindTailcat = tasks.register<Exec>("bindTailcat") {
 
 dependencies {
     implementation(files(tailcatAar).builtBy(bindTailcat))
+    // Google's code scanner UI needs no camera permission.
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 }

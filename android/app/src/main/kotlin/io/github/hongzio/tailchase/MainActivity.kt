@@ -65,6 +65,7 @@ class MainActivity : Activity() {
     private var refreshPending = false
     internal val sshDialogs = mutableSetOf<AlertDialog>()
     private var pendingDocument: ((Uri) -> Unit)? = null
+    private var sync: SyncFlow? = null
     private val poll = object : Runnable {
         override fun run() {
             if (active) {
@@ -533,6 +534,8 @@ class MainActivity : Activity() {
             deviceNameForm(device)
             true
         }
+        menu.add("Sync with QR").setOnMenuItemClickListener { startSync { it.scan() }; true }
+        menu.add("Enter sync code").setOnMenuItemClickListener { startSync { it.enterCode() }; true }
         menu.add("Import encrypted aliases").setOnMenuItemClickListener { openDocument(::importBundle); true }
         menu.add("Export encrypted aliases").setOnMenuItemClickListener { exportBundle(); true }
         menu.add("Link Tailcat key folder").setOnMenuItemClickListener {
@@ -546,10 +549,32 @@ class MainActivity : Activity() {
             menu.add("Disconnect key folder").setOnMenuItemClickListener { change { documents.unlink() }; true }
         }
         menu.add("Help").setOnMenuItemClickListener {
-            showInformation("Help", "Alias stores TC addresses for forwarding and SSH, and nodekeys for access lists. Keys stores client and server identities. Services stores forwards and servers. Enable a service and start the daemon to run it. Use the Menu to name this device and to transfer an encrypted alias bundle.")
+            showInformation("Help", "Alias stores TC addresses for forwarding and SSH, and nodekeys for access lists. Keys stores client and server identities. Services stores forwards and servers. Enable a service and start the daemon to run it. Use the Menu to name this device, to sync aliases with a computer by scanning the QR code from tailchase sync, and to transfer an encrypted alias bundle.")
             true
         }
         show()
+    }
+
+    // A sync names this device's keys for the computer, so it needs a device name.
+    private fun startSync(begin: (SyncFlow) -> Unit) {
+        if (sync != null) return
+        val start = {
+            val flow = SyncFlow(this) {
+                sync = null
+                refresh()
+            }
+            sync = flow
+            begin(flow)
+        }
+        if (state.optString("device_name").isNotEmpty()) return start()
+        val form = form()
+        val name = form.input("Device name", suggestedDeviceName())
+        form.show("Name this device before syncing", "Continue") {
+            execute("device", "name", name.value()) {
+                refresh()
+                start()
+            }
+        }
     }
 
     private fun deviceNameForm(current: String) {
