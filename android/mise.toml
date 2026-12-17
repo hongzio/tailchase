@@ -26,9 +26,11 @@ run = "gradle :app:assembleDebug"
 description = "Build the release APK and App Bundle signed with the key in the macOS keychain"
 run = '''
 set -e
-export TAILCHASE_RELEASE_KEYSTORE="${TAILCHASE_RELEASE_KEYSTORE:-$HOME/.config/tailchase-release/tailchase-release.p12}"
+# Google Play only accepts bundles signed with the app's registered upload key.
+export TAILCHASE_RELEASE_KEYSTORE="${TAILCHASE_RELEASE_KEYSTORE:-$HOME/.android/keystores/com.hongzio.tailchase-upload.p12}"
+export TAILCHASE_RELEASE_KEY_ALIAS="${TAILCHASE_RELEASE_KEY_ALIAS:-tailchase-upload}"
 if [ -z "${TAILCHASE_RELEASE_STORE_PASSWORD:-}" ]; then
-  TAILCHASE_RELEASE_STORE_PASSWORD="$(security find-generic-password -s tailchase-release-keystore -a tailchase -w)"
+  TAILCHASE_RELEASE_STORE_PASSWORD="$(security find-generic-password -s com.hongzio.tailchase.play-upload -w)"
   export TAILCHASE_RELEASE_STORE_PASSWORD
 fi
 gradle :app:assembleRelease :app:bundleRelease

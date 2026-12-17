@@ -24,7 +24,7 @@ android {
             if (releaseKeystore.isPresent) {
                 storeFile = file(releaseKeystore.get())
                 storePassword = releasePassword.get()
-                keyAlias = providers.environmentVariable("TAILCHASE_RELEASE_KEY_ALIAS").getOrElse("tailchase")
+                keyAlias = providers.environmentVariable("TAILCHASE_RELEASE_KEY_ALIAS").getOrElse("tailchase-upload")
                 // PKCS12 keystores use the store password for the key.
                 keyPassword = storePassword
             }
