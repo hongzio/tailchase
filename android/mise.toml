@@ -2,7 +2,7 @@
 android-sdk = "23.0"
 go = "1.27.4"
 gradle = "9.6.1"
-java = "temurin-21"
+java = "temurin-21.0.13.1+2.0.LTS"
 
 [env]
 GOPATH = "{{config_root}}/.mise/go"
