@@ -28,17 +28,29 @@ internal class SyncFlow(private val activity: MainActivity, private val done: ()
     private var ended = false
 
     fun scan() {
+        // Play services can take a while to start the scanner, for example
+        // while it downloads or updates the module. Show progress until the
+        // scan ends; the scanner covers this dialog once it opens.
+        val opening = activity.dialog("Opening the code scanner")
+            .setMessage("Google Play services is starting the camera. The first time, it may download the scanner.")
+            .setCancelable(false)
+            .setNegativeButton("Cancel") { _, _ -> end(cancel = false) }
+            .create()
+        activity.showDialog(opening)
         val options = GmsBarcodeScannerOptions.Builder()
             .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
             .enableAutoZoom()
             .build()
         GmsBarcodeScanning.getClient(activity, options).startScan()
+            .addOnCompleteListener { if (opening.isShowing && !activity.isDestroyed) opening.dismiss() }
             .addOnSuccessListener { barcode ->
+                if (ended) return@addOnSuccessListener
                 val code = barcode.rawValue
                 if (code.isNullOrEmpty()) fail("The QR code contains no text.") else connect(code)
             }
             .addOnCanceledListener { end(cancel = false) }
             .addOnFailureListener {
+                if (ended) return@addOnFailureListener
                 // Closing the scanner can arrive as a failure. Back returns INTERNAL
                 // on some Play services versions, so that one gets a hint, not an error.
                 when ((it as? MlKitException)?.errorCode) {
@@ -49,6 +61,8 @@ internal class SyncFlow(private val activity: MainActivity, private val done: ()
                     }
                     MlKitException.CODE_SCANNER_UNAVAILABLE ->
                         fail("The Google code scanner is still downloading or unavailable. Try again shortly, or use Enter sync code.")
+                    MlKitException.CODE_SCANNER_TASK_IN_PROGRESS ->
+                        fail("The code scanner is still starting from an earlier attempt. Try again in a moment.")
                     else -> fail(it.message ?: "Could not open the code scanner. Use Enter sync code instead.")
                 }
             }
