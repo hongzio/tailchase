@@ -253,11 +253,13 @@ type syncSide struct {
 	// values maps value keys to the names of real (not owned) aliases.
 	values map[string][]string
 	added  map[string]bool
-	ops    []SyncOp
+	// incoming marks value keys that planned operations give a chosen name.
+	incoming map[string]bool
+	ops      []SyncOp
 }
 
 func newSyncSide(s SyncSnapshot) *syncSide {
-	side := &syncSide{device: s.Device, book: map[string]syncBookEntry{}, keys: map[string]bool{}, values: map[string][]string{}, added: map[string]bool{}}
+	side := &syncSide{device: s.Device, book: map[string]syncBookEntry{}, keys: map[string]bool{}, values: map[string][]string{}, added: map[string]bool{}, incoming: map[string]bool{}}
 	for _, e := range s.Aliases {
 		side.book[e.Name] = syncBookEntry{SyncEntry: e}
 		side.values[syncEntryKey(e)] = append(side.values[syncEntryKey(e)], e.Name)
@@ -275,12 +277,19 @@ func newSyncSide(s SyncSnapshot) *syncSide {
 
 func (s *syncSide) add(name string, e SyncEntry) {
 	s.added[name] = true
+	s.expect(name, e)
 	s.ops = append(s.ops, SyncOp{Op: "add", Name: name, Type: e.Type, Value: e.Value})
 }
 func (s *syncSide) rename(from, to string) {
 	s.ops = append(s.ops, SyncOp{Op: "rename", Name: from, To: to})
 }
+func (s *syncSide) expect(name string, e SyncEntry) {
+	if !weakAliasName.MatchString(name) {
+		s.incoming[syncEntryKey(e)] = true
+	}
+}
 func (s *syncSide) set(name string, e SyncEntry) {
+	s.expect(name, e)
 	s.ops = append(s.ops, SyncOp{Op: "set", Name: name, Type: e.Type, Value: e.Value})
 }
 
@@ -520,7 +529,7 @@ func (p *syncPlanner) sameValue(key string, local, peer []syncBookEntry) {
 // adopt gives the target the owner's name for one of the owner's keys, unless
 // the target already chose its own name for it.
 func (p *syncPlanner) adopt(target *syncSide, key string, hints, existing []syncBookEntry) {
-	if len(hints) == 0 || target.knowsStrong(key) {
+	if len(hints) == 0 || target.knowsStrong(key) || target.incoming[key] {
 		return
 	}
 	hint := hints[0]

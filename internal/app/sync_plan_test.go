@@ -210,6 +210,29 @@ func TestPlanSyncFollowsOwnersKeys(t *testing.T) {
 	}
 }
 
+// A renamed-by-hand alias moved to a new server key must not gain a second
+// alias for the same address under the key's DEVICE-KEY name.
+func TestPlanSyncDoesNotDuplicateUpdatedAliasForOwnedKey(t *testing.T) {
+	phone := syncSnap("fold", syncAlias("mini-tc", aliasTC, "tc-old"))
+	mac := own(syncSnap("mini", syncAlias("mini-tc", aliasTC, "tc-new")), "mini-tokyo", aliasTC, "tc-new")
+	for _, test := range []struct {
+		choice      string
+		phone, mini []string
+	}{
+		{"peer", []string{"set mini-tc tc-new"}, nil},
+		{"local", []string{"add mini-tokyo tc-new"}, []string{"set mini-tc tc-old"}},
+		{"both", []string{"rename mini-tc mini-tc-fold", "add mini-tc tc-new"}, []string{"add mini-tc-fold tc-old"}},
+	} {
+		plan := PlanSync(phone, mac, map[string]string{"name:mini-tc": test.choice})
+		expectOps(t, test.choice+" phone", plan.Local, test.phone...)
+		expectOps(t, test.choice+" mini", plan.Peer, test.mini...)
+	}
+	// The same merge planned by the other device.
+	plan := PlanSync(mac, phone, map[string]string{"name:mini-tc": "local"})
+	expectOps(t, "reversed phone", plan.Peer, "set mini-tc tc-new")
+	expectOps(t, "reversed mini", plan.Local)
+}
+
 func syncTestConfig(device string) Config {
 	c := empty()
 	c.DeviceName = device
