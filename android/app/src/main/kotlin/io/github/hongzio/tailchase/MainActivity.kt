@@ -347,16 +347,33 @@ class MainActivity : Activity() {
         form.show("Add identity", "Continue") {
             val id = name.value()
             val kind = role.selectedItem.toString()
-            if (method.selectedItemPosition == 0) change { it.generateKey(id, kind) }
-            else openDocument { uri -> change { it.importKey(id, kind, readDocument(uri, 1 shl 20)) } }
+            if (method.selectedItemPosition == 0) {
+                if (kind == "server") regionForm(id, "auto", "Generate") { region -> change { it.generateKey(id, kind, region) } }
+                else change { it.generateKey(id, kind, "") }
+            } else openDocument { uri -> change { it.importKey(id, kind, readDocument(uri, 1 shl 20)) } }
         }
+    }
+
+    // Without the relay list, automatic selection and the current relay stay available.
+    private fun regionForm(name: String, current: String, positive: String, save: (String) -> Unit) {
+        val show = { labels: List<String>, title: String ->
+            val listed = listOf("auto") + labels
+            val choices = if (listed.any { it.substringBefore(' ') == current }) listed else listed + current
+            val form = form()
+            val region = form.select(title, choices, choices.first { it.substringBefore(' ') == current })
+            form.show("Relay region: $name", positive) { save(region.selectedItem.toString().substringBefore(' ')) }
+        }
+        submit(
+            failure = { show(emptyList(), "Region (list unavailable; reopen to retry)") },
+            action = { JSONArray(it.regions()).strings() },
+        ) { show(it, "Region") }
     }
 
     private fun sshKeyForm() {
         val form = form()
         val name = form.input("Key name")
         form.show("Generate Ed25519 SSH key", "Generate") {
-            change { it.generateKey(name.value(), "ssh") }
+            change { it.generateKey(name.value(), "ssh", "") }
         }
     }
 
@@ -378,6 +395,15 @@ class MainActivity : Activity() {
             },
             "Delete" to { confirmDelete(name) { execute("key", "delete", name) } },
         ))
+    }
+
+    private fun editRegion(name: String) = execute("key", "show", name) { output ->
+        regionForm(name, JSONObject(output).optString("region").ifEmpty { "auto" }, "Save") { region ->
+            execute("key", "set-region", name, "--region=$region") { message ->
+                showInformation("Relay region", message.trim())
+                refresh()
+            }
+        }
     }
 
     private fun keyActions(name: String) = chooseActions(name, listOf<Pair<String, () -> Unit>>(
@@ -407,8 +433,17 @@ class MainActivity : Activity() {
                 }.create()
             showDialog(confirmation, warning = true)
         },
+        "Relay region" to { editRegion(name) },
         "Delete" to { confirmDelete(name) { execute("key", "delete", name) } },
-    ).filter { it.first != "Delete" || objectAt("keys").optJSONObject(name)?.optString("source") != "tailcat" })
+    ).filter {
+        val key = objectAt("keys").optJSONObject(name)
+        val managed = key?.optString("source") != "tailcat"
+        when (it.first) {
+            "Delete" -> managed
+            "Relay region" -> managed && key?.optString("role") == "server"
+            else -> true
+        }
+    })
 
     private fun serviceForm(serve: Boolean) {
         val form = form()

@@ -17,7 +17,7 @@ type uiOperation struct{ id, label string }
 var uiOperations = []uiOperation{
 	{"remote.add", "Alias · Add name / type / value"}, {"remote.edit", "Alias · Edit name / type / value"}, {"remote.delete", "Alias · Delete alias"}, {"remote.list", "Alias · List aliases"}, {"remote.show", "Alias · Show type and value"},
 	{"key.create", "Key · Generate or import local private key"}, {"key.generate", "Key · Generate Tailcat or SSH identity"}, {"key.add", "Key · Import existing key file"}, {"key.list", "Key · List identities"}, {"key.show", "Key · Show details / saved server address"}, {"key.private", "Key · Reveal private identity"}, {"key.delete", "Key · Delete managed identity"},
-	{"key.save-alias", "Key · Save SSH key to Alias"},
+	{"key.set-region", "Key · Change server relay region"}, {"key.save-alias", "Key · Save SSH key to Alias"},
 	{"service.add", "Service · Add forward/serve"}, {"service.show", "Service · Show details / server address"}, {"allow", "Service · Configure allowed clients / anyone"}, {"enable", "Service · Enable"}, {"disable", "Service · Disable"},
 	{"service.delete", "Service · Delete service profile"},
 	{"service.ssh-keys", "Service · Configure authorized SSH keys"},
@@ -172,7 +172,7 @@ func (m tuiModel) beginOperation(id string) (tea.Model, tea.Cmd) {
 		m.form = form
 		m.notice = ""
 		m.form.insert = true
-		return m, m.form.focusField()
+		return m, tea.Batch(m.form.focusField(), m.form.loadRegions())
 	}
 }
 func (m tuiModel) executeUI(title string, args []string, keep bool) (tea.Model, tea.Cmd) {
@@ -389,6 +389,25 @@ func (m tuiModel) editSelectedRemote() (tea.Model, tea.Cmd) {
 	m.form = f
 	m.form.insert = true
 	return m, m.form.focusField()
+}
+
+func (m tuiModel) editSelectedIdentity() (tea.Model, tea.Cmd) {
+	id := m.current()
+	k := m.config.Keys[id]
+	if id == "" || k.Role != "server" {
+		m.feedback(fmt.Errorf("Select a server key to change its relay region"), "")
+		return m, nil
+	}
+	if k.Source == "tailcat" {
+		m.feedback(fmt.Errorf("Native tailcat keys are read-only; their relay region cannot be changed"), "")
+		return m, nil
+	}
+	f, _ := m.operationForm("key.set-region")
+	f.target = id
+	f.title = "Relay region: " + id
+	f.fields = f.fields[1:]
+	m.form = f
+	return m, f.loadRegions()
 }
 
 func (m tuiModel) deleteSelectedAlias() (tea.Model, tea.Cmd) {

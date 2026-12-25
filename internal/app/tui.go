@@ -155,6 +155,11 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case uiCommandDone:
 		return m.commandDone(msg)
+	case uiRegionsLoaded:
+		if m.form != nil {
+			m.form.regionsLoaded(msg)
+		}
+		return m, nil
 	case uiSyncStarted:
 		return m.syncStarted(msg)
 	case uiSyncEvent:
@@ -240,6 +245,9 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "e":
 			if m.picker == nil && m.tab == 1 && !m.busy {
 				return m.editSelectedRemote()
+			}
+			if m.picker == nil && m.tab == 2 && !m.busy {
+				return m.editSelectedIdentity()
 			}
 		case "?":
 			if m.picker == nil {

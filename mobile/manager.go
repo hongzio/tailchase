@@ -91,7 +91,21 @@ func (m *Manager) DeleteService(name string) error {
 	return m.store.DeleteService(name)
 }
 
-func (m *Manager) GenerateKey(name, role string) error {
+// Regions lists relay regions as a JSON array of "ID code name" labels.
+func (m *Manager) Regions() (string, error) {
+	labels, err := app.RegionLabels()
+	if err != nil {
+		return "", err
+	}
+	data, err := json.Marshal(labels)
+	return string(data), err
+}
+
+// GenerateKey creates a key. Region applies only to server keys; empty means auto.
+func (m *Manager) GenerateKey(name, role, region string) error {
+	if region != "" && role != "server" {
+		return errors.New("a relay region applies only to server keys")
+	}
 	if role == "ssh" {
 		return m.store.GenerateSSHKey(name)
 	}
@@ -104,6 +118,11 @@ func (m *Manager) GenerateKey(name, role string) error {
 	data, err := json.Marshal(private)
 	if err != nil {
 		return err
+	}
+	if region != "" {
+		if data, err = app.ApplyRegion(data, region); err != nil {
+			return err
+		}
 	}
 	return m.ImportKey(name, role, data)
 }

@@ -17,7 +17,7 @@ func (s Store) RunEmbedded(args []string) (string, error) {
 	}
 	allowed := map[string][]string{
 		"alias": {"add", "set", "show", "delete"}, "service": {"add", "ssh-keys"},
-		"key": {"show", "delete", "save-alias"}, "allow": nil, "enable": nil, "disable": nil,
+		"key": {"show", "delete", "save-alias", "set-region"}, "allow": nil, "enable": nil, "disable": nil,
 		"device": {"name"},
 	}
 	subs, ok := allowed[args[0]]

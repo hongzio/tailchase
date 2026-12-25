@@ -219,6 +219,9 @@ func (m tuiModel) detailLines() []string {
 		if k.Role == sshKeyRole {
 			return append(lines, labelValue("Fingerprint", fingerprint(k)), "", "v Details · dd Delete", ":key.save-alias  Save public key as alias")
 		}
+		if region := savedRegion(k); region != "" {
+			lines = append(lines, labelValue("Relay region", region))
+		}
 		return append(lines, labelValue("Source", keySource(k)), labelValue("Fingerprint", fingerprint(k)), labelValue("Private key", private), "", "Private material stays hidden.", "", "Inspect identity:", "v Details / tc address · :private · dd Delete")
 	}
 }
@@ -311,7 +314,7 @@ func (m tuiModel) View() tea.View {
 			help = "i New · e Edit · dd Delete · v Show · :ssh · : Actions · q Quit"
 		}
 		if m.tab == 2 && m.picker == nil {
-			help = "i Add · v Show · dd Delete · j/k Move · h/l Tabs · : Actions · q Quit"
+			help = "i Add · e Region · v Show · dd Delete · j/k Move · h/l Tabs · : Actions · q Quit"
 		}
 		if m.picker != nil {
 			help = "j/k Move · gg/G Ends · Space Select · / Search · :w Save · q Cancel"

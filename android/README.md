@@ -10,7 +10,7 @@ It requires Android 8.0 (API 26) or later on an arm64 or x86-64 device.
 | --- | --- |
 | **Services** | Add and delete forwarding and serve profiles, enable or disable them, change server access lists, inspect runtime state, and copy a running server's TC address. |
 | **Alias** | Manage TC addresses, public nodekeys, and OpenSSH public keys. Open an interactive SSH session from a TC alias. |
-| **Keys** | Generate Tailcat and Ed25519 SSH keys, import Tailcat private-key JSON, view public details, and save an SSH public key as an alias. |
+| **Keys** | Generate Tailcat and Ed25519 SSH keys, choose or change a server key's relay region, import Tailcat private-key JSON, view public details, and save an SSH public key as an alias. |
 | **Menu** | Check daemon status, name this device, sync aliases with a computer by QR code, import or preview an encrypted alias bundle, export one, link a Tailcat key folder, and open help. |
 
 Tap **Enable** on a service and then **Start daemon**. Running services stay

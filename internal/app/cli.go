@@ -16,8 +16,10 @@ const help = `tailchase — tailcat alias, identity and service manager
   tailchase tui
   tailchase key list
   tailchase key add NAME --role client|server --file KEY.private.json
-  tailchase key generate NAME --role client|server
+  tailchase key generate NAME --role client
+  tailchase key generate NAME --role server [--region REGION]
   tailchase key generate NAME --role ssh
+  tailchase key set-region NAME --region REGION
   tailchase key save-alias NAME [--name ALIAS]
   tailchase key show NAME [--private]
   tailchase key delete NAME
@@ -51,6 +53,8 @@ Aliases store TC addresses, Tailcat nodekeys, and SSH public keys.
 The remote subcommand remains a compatibility synonym for alias.
 Exports contain all aliases and unnamed public values from Keys, encrypted with a password.
 Export asks for a password twice; import asks once. Private keys and services are not exported.
+REGION is auto (nearest relay at each start), a region ID, code or name, or
+comma-separated relay hostnames. Changing it changes the server's TC address.
 key show reveals saved server addresses without starting serve (addresses are sensitive).
 device name labels this device's keys for other devices; without NAME it shows the current name.
 sync shows a one-time QR code; scan it in Tailchase for Android to merge both address books.
@@ -554,6 +558,12 @@ func (s Store) keyCommand(sub string, o options, out io.Writer) error {
 		}
 		return s.saveSSHKeyAlias(o.pos[0], name)
 	}
+	if sub == "set-region" {
+		if err := o.check(1, "region"); err != nil {
+			return err
+		}
+		return s.setKeyRegion(o.pos[0], o.flags["region"], out)
+	}
 	if sub == "delete" {
 		if e := o.check(1); e != nil {
 			return e
@@ -624,21 +634,22 @@ func (s Store) keyCommand(sub string, o options, out io.Writer) error {
 		if o.flags["private"] == "true" && len(k.Private) == 0 {
 			return errors.New("identity has no available private key")
 		}
-		preview := savedKeyAddress(k)
+		preview, region := savedKeyAddress(k), savedRegion(k)
 		if o.flags["private"] != "true" {
 			k.Private = nil
 		}
 		return json.NewEncoder(out).Encode(struct {
 			Identity
 			addressPreview
-		}{k, preview})
+			Region string `json:"region,omitempty"`
+		}{k, preview, region})
 	}
 	if sub != "add" && sub != "generate" {
 		return errors.New("unknown key command")
 	}
 	allowed := []string{"role", "file", "public"}
 	if sub == "generate" {
-		allowed = []string{"role"}
+		allowed = []string{"role", "region"}
 	}
 	if e := o.check(1, allowed...); e != nil {
 		return e
@@ -647,11 +658,22 @@ func (s Store) keyCommand(sub string, o options, out io.Writer) error {
 		return errors.New("public nodekeys belong in Alias: use alias add NAME --type nodekey --value nodekey:HEX")
 	}
 	role := o.flags["role"]
+	spec, regionSet := o.flags["region"]
+	if regionSet && role != "server" {
+		return errors.New("--region applies only to server keys")
+	}
 	if role == sshKeyRole && sub == "generate" {
 		return s.GenerateSSHKey(o.pos[0])
 	}
 	if role != "server" && role != "client" {
 		return errors.New("--role must be server or client")
+	}
+	region := keyRegion{id: -1}
+	if regionSet {
+		var err error
+		if region, err = resolveRegion(spec); err != nil {
+			return err
+		}
 	}
 	return s.Update(func(c *Config) error {
 		name := o.pos[0]
@@ -681,6 +703,11 @@ func (s Store) keyCommand(sub string, o options, out io.Writer) error {
 			b, e = os.ReadFile(p)
 			if e != nil {
 				return e
+			}
+			if regionSet {
+				if b, e = region.apply(b); e != nil {
+					return e
+				}
 			}
 		} else {
 			if o.flags["file"] == "" {

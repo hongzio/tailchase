@@ -43,7 +43,7 @@ func TestManagerRunsServeAndForwardWithAllowedClient(t *testing.T) {
 	if err := manager.ImportKey("server", "server", data); err != nil {
 		t.Fatal(err)
 	}
-	if err := manager.GenerateKey("client", "client"); err != nil {
+	if err := manager.GenerateKey("client", "client", ""); err != nil {
 		t.Fatal(err)
 	}
 	config, err := manager.store.Load()
@@ -185,7 +185,7 @@ func TestSSHAuthenticatesWithSavedKeyAndPersistsHostTrust(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := manager.GenerateKey("laptop", "ssh"); err != nil {
+	if err := manager.GenerateKey("laptop", "ssh", ""); err != nil {
 		t.Fatal(err)
 	}
 	config, err := manager.store.Load()

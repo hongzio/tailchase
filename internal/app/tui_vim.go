@@ -15,7 +15,7 @@ Ctrl+d/u  Half page down/up
 Ctrl+f/b  Page down/up
 /  Search; Enter browse; n/N next/previous match
 i/o  Add in current tab
-e  Edit selected alias
+e  Edit selected alias / server key's relay region
 dd  Delete selected service, alias, or managed key (confirmation required)
 v  Show selected entry
 Space  Toggle service / checkbox
@@ -133,6 +133,8 @@ func (m tuiModel) exCommand(command string) (tea.Model, tea.Cmd, bool) {
 		var cmd tea.Cmd
 		if m.tab == 1 {
 			next, cmd = m.editSelectedRemote()
+		} else if m.tab == 2 {
+			next, cmd = m.editSelectedIdentity()
 		} else {
 			next, cmd = m.beginOperation("remote.edit")
 		}

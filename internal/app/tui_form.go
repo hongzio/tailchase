@@ -14,6 +14,8 @@ type uiField struct {
 	choices     []string
 	multi       bool
 	required    bool
+	// regionLabels is the loaded relay list behind a region field.
+	regionLabels []string
 }
 type uiChoice struct {
 	field    int
@@ -156,6 +158,24 @@ func (m tuiModel) operationForm(id string) (*uiForm, error) {
 			f.title = "Add local private key"
 			f.fields = append(f.fields, selectField("type", "Method", "generate", []string{"generate", "file"}, false, true), field("file", "Private JSON file path", "", true))
 		}
+		if id != "key.add" {
+			f.fields = append(f.fields, regionField(autoRegion))
+		}
+	case "key.set-region":
+		managed := []string{}
+		for _, n := range servers {
+			if m.config.Keys[n].Source != "tailcat" {
+				managed = append(managed, n)
+			}
+		}
+		if !containsString(managed, key) {
+			key = ""
+			if len(managed) > 0 {
+				key = managed[0]
+			}
+		}
+		f.title = "Change server relay region"
+		f.fields = []uiField{selectField("key", "Server key", key, managed, false, true), regionField(savedRegion(m.config.Keys[key]))}
 	case "key.save-alias":
 		if !containsString(sshKeys, key) {
 			key = ""
@@ -313,6 +333,7 @@ func (f *uiForm) arguments() ([]string, error) {
 			}
 			add("file")
 		case "generate":
+			f.addRegion(&args)
 		default:
 			return nil, fmt.Errorf("choose generate or file")
 		}
@@ -322,7 +343,15 @@ func (f *uiForm) arguments() ([]string, error) {
 		add("role")
 		if sub == "add" {
 			add("file")
+		} else {
+			f.addRegion(&args)
 		}
+	case "key.set-region":
+		name := f.target
+		if name == "" {
+			name = value("key")
+		}
+		args = []string{"key", "set-region", name, "--region=" + regionSpec(value("region"))}
 	case "key.save-alias":
 		args = []string{"key", "save-alias", value("key")}
 		add("name")
@@ -633,6 +662,9 @@ func (m tuiModel) updateChoice(msg tea.Msg) (tea.Model, tea.Cmd) {
 						}
 					}
 				}
+				if f.operation == "key.set-region" && v.name == "key" {
+					f.selectRegion(savedRegion(m.config.Keys[v.input.Value()]))
+				}
 				if f.operation == "service.ssh-keys" && v.name == "service" {
 					service := m.config.Services[v.input.Value()]
 					for i := range f.fields {
@@ -666,6 +698,9 @@ func (f *uiForm) visibleIndices() []int {
 			if field.name == "file" && f.value("type") != "file" {
 				continue
 			}
+		}
+		if field.name == "region" && !f.regionVisible() {
+			continue
 		}
 		if f.operation == "service.add" {
 			if field.name == "ssh-key-refs" && (f.value("kind") != "serve" || !containsString(split(f.value("ports")), "ssh")) {

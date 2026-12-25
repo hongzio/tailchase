@@ -89,7 +89,7 @@ A terminal size of **120 × 30** is recommended. The minimum is 50 × 16.
 | `Ctrl+d` / `Ctrl+u` | Half page down / up |
 | `/` | Search; press `Enter` to browse results |
 | `i` | Add an entry in the current tab |
-| `e` | Edit the selected alias's name, type, and value |
+| `e` | Edit the selected alias, or change the selected server key's relay region |
 | `dd` | Open deletion confirmation for the selected service, alias, or managed key |
 | `v` | Show details or the selected entry's TC address |
 | `Space` | Toggle a service or checkbox |
@@ -156,6 +156,24 @@ To reveal private material, explicitly use `key show NAME --private`.
 
 Existing tailcat keys appear as names such as `tailcat:default` and `tailcat:client-default`.
 Original tailcat key files are read-only in tailchase; use tailcat itself to delete them.
+
+### Choose a server's relay region
+
+A server key uses `auto` by default: tailcat picks the nearest relay each time the server starts.
+Choose a fixed region when generating a server key, or change it later:
+
+```sh
+tailchase key generate server --role server --region tok
+tailchase key set-region server --region fra
+tailchase key set-region server --region auto
+```
+
+`--region` accepts `auto`, a region ID, code, or name, or comma-separated relay hostnames such as `derp.example.com`.
+An unknown region prints the available ones. In the TUI, choose **Relay region** when generating a server key, or press `e` on a server key in Keys.
+The TUI lists the public regions; use the CLI to set custom relay hostnames.
+
+Changing the region keeps the server's nodekey but **changes its TC address**. Update the `tc` aliases on other devices, or sync them.
+The daemon restarts an enabled service that uses the key. Original tailcat keys are read-only, so their region cannot be changed here.
 
 ### Select allowed clients
 
